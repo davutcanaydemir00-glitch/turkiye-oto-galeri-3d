@@ -8,11 +8,12 @@ Offline-first Turkish car-dealer and driving simulator. The game runs in the web
 - `pnpm --filter @workspace/turkiye-oto-galeri-3d run typecheck` — check the game TypeScript
 - Save data lives in browser `localStorage`; clearing browser data removes the local save.
 - The PWA service worker is registered for production builds. An Android APK/AAB has not been generated.
+- The HD concept-car model, HDR sky and photographed road textures load from licensed source CDNs and are cached after the first download. Their network failures are shown separately from WebGL support failures.
 
 ## Stack
 
 - pnpm workspace, React, Vite, TypeScript, Three.js
-- Direct Three.js scene with an animated 2D driving fallback when WebGL is unavailable
+- Direct Three.js scene with a graphics diagnostic when WebGL 2 is unavailable; the animated 2D demo is explicitly opt-in
 - No server-side game state, accounts, database, or online multiplayer
 
 ## Where things live
@@ -26,7 +27,7 @@ Offline-first Turkish car-dealer and driving simulator. The game runs in the web
 ## Product constraints
 
 - Keep the player-facing interface in Turkish.
-- Use fictional vehicle names and original, code-generated car designs; do not add unlicensed car logos or models.
+- Keep fictional vehicle identities. Licensed third-party 3D assets are allowed with attribution; remove trademark artwork and never imply manufacturer affiliation.
 - Be explicit that saves are local to the device and are not synced.
 - Do not present simulated local systems as online multiplayer.
 - Do not claim an APK/AAB or Google Play release exists unless one has actually been produced.

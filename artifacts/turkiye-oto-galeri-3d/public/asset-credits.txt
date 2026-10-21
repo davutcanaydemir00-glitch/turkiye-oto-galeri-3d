@@ -1,0 +1,18 @@
+Türkiye Oto Galeri 3D — Third-party visual assets
+
+Car Concept — Eric Chadwick, Darmstadt Graphics Group GmbH, 2024.
+CC BY 4.0 International: https://creativecommons.org/licenses/by/4.0/
+Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+Based on a public-domain model by Unity Fan.
+Adaptations: game-scale normalization, paint tinting, animation bindings,
+and removal of trademarked emblems and license-plate artwork.
+No manufacturer affiliation or endorsement is claimed.
+
+Kloppenheim 06 Pure Sky and Asphalt 02 — Poly Haven.
+CC0: https://polyhaven.com/license
+Sources:
+https://polyhaven.com/a/kloppenheim_06_puresky
+https://polyhaven.com/a/asphalt_02
+
+Large visual files are streamed from the original source CDNs and cached
+locally by the browser after their first successful download.

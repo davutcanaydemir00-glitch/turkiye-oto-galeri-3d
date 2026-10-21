@@ -748,6 +748,7 @@ export function createCity(scene: THREE.Scene, night: boolean) {
     geo.rotateX(-Math.PI / 2);
     scaleUV(geo, 1, len / 10);
     const road = new THREE.Mesh(geo, asphaltMat);
+    road.userData.surface = 'road';
     road.position.set(cx, 0.02, cz);
     road.receiveShadow = true;
     const mgeo = new THREE.PlaneGeometry(10, len);
@@ -1118,7 +1119,7 @@ export function createCity(scene: THREE.Scene, night: boolean) {
   bolls.count = bo;
   scene.add(bolls);
 
-  return { obstacles, trees };
+  return { obstacles, trees, asphaltMaterial: asphaltMat };
 }
 
 function rubberMat() {

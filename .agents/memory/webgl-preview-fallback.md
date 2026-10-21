@@ -7,4 +7,4 @@ Keep the non-WebGL driving view when maintaining the Three.js scene. Replit's sc
 
 **Why:** An uncaught WebGL context error replaced the full game interface with an error screen during preview.
 
-**How to apply:** Catch renderer/context creation failures and retain the HUD and driving controls through the fallback. A fallback screenshot is not evidence that the Three.js rendering path was verified.
+**How to apply:** Catch renderer/context creation failures, explain the unavailable 3D support prominently, and retain the simple driving demo as an explicit opt-in. A fallback screenshot is not evidence that the Three.js rendering path was verified; the testing browser may also lack WebGL, including with software-rendering flags.

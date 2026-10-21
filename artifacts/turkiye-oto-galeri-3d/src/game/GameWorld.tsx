@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { TextureLoader } from 'three';
 import type { Vehicle } from './types';
+import { ASSET_CREDITS, REALISM_ASSETS, loadCachedAsset } from './realismAssets';
+import { buildVehicle, createCity, createEnvironment, createPedestrian, createSky } from './sceneKit';
 
 type GameWorldProps = {
   vehicle: Vehicle;
@@ -12,12 +17,11 @@ type GameWorldProps = {
 };
 
 type TouchControl = 'left' | 'right' | 'throttle' | 'brake';
+type RendererMode = 'webgl' | 'fallback' | 'unavailable';
+type ModelStatus = 'loading' | 'ready' | 'error' | 'procedural';
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
-
-import { buildVehicle, createCity, createEnvironment, createPedestrian, createSky } from './sceneKit';
-
 
 export default function GameWorld({
   vehicle,
@@ -30,6 +34,13 @@ export default function GameWorld({
   const hostRef = useRef<HTMLDivElement>(null);
   const fallbackCanvasRef = useRef<HTMLCanvasElement>(null);
   const [webGlFailed, setWebGlFailed] = useState(false);
+  const [rendererMode, setRendererMode] = useState<RendererMode>('unavailable');
+  const [modelStatus, setModelStatus] = useState<ModelStatus>('loading');
+  const [sceneAssetWarning, setSceneAssetWarning] = useState(false);
+  const [fallbackEnabled, setFallbackEnabled] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [creditsOpen, setCreditsOpen] = useState(false);
+  const [cameraMode, setCameraMode] = useState<'follow' | 'interior'>('follow');
   const speedCallback = useRef(onSpeed);
   const fuelCallback = useRef(onFuelUse);
   const crashCallback = useRef(onCrash);
@@ -39,6 +50,7 @@ export default function GameWorld({
   const touchControls = useRef(new Set<TouchControl>());
   const audioContextRef = useRef<AudioContext | null>(null);
   const hornRef = useRef<() => void>(() => {});
+  const cameraControlRef = useRef<() => void>(() => {});
 
   hornRef.current = () => {
     try {
@@ -77,10 +89,10 @@ export default function GameWorld({
     speedCallback.current = onSpeed;
     fuelCallback.current = onFuelUse;
     crashCallback.current = onCrash;
-    activeRef.current = active;
+    activeRef.current = active && !creditsOpen;
     colorRef.current = vehicle.color;
     fuelRef.current = vehicle.fuel;
-  }, [onSpeed, onFuelUse, onCrash, active, vehicle.color, vehicle.fuel]);
+  }, [onSpeed, onFuelUse, onCrash, active, creditsOpen, vehicle.color, vehicle.fuel]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -101,11 +113,14 @@ export default function GameWorld({
     let renderer: THREE.WebGLRenderer;
     try {
       const canvas = document.createElement('canvas');
-      const context =
-        canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' }) ??
-        canvas.getContext('webgl', { antialias: true, powerPreference: 'high-performance' });
+      const context = canvas.getContext('webgl2', {
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
       if (!context) {
         setWebGlFailed(true);
+        setRendererMode('unavailable');
+        setModelStatus('procedural');
         return;
       }
       renderer = new THREE.WebGLRenderer({
@@ -118,9 +133,15 @@ export default function GameWorld({
     } catch (error) {
       console.warn('WebGL açılamadı; çizim yedeği gösteriliyor.', error);
       setWebGlFailed(true);
+      setRendererMode('unavailable');
+      setModelStatus('procedural');
       return;
     }
     setWebGlFailed(false);
+    setFallbackEnabled(false);
+    setRendererMode('webgl');
+    setModelStatus('loading');
+    setSceneAssetWarning(false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -134,7 +155,12 @@ export default function GameWorld({
 
     const skyDome = createSky(isNight);
     scene.add(skyDome.group);
-    createEnvironment(renderer, scene, isNight);
+    let loadedHdr: THREE.DataTexture | null = null;
+    let active = true;
+    const assetAbort = new AbortController();
+    const loadedSurfaceTextures: THREE.Texture[] = [];
+    const gltfOwnedMaterials = new Set<THREE.Material>();
+    const gltfOwnedTextures = new Set<THREE.Texture>();
     scene.add(
       new THREE.HemisphereLight(
         isNight ? '#7f96bd' : '#cfe0ec',
@@ -157,9 +183,10 @@ export default function GameWorld({
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
-    const { obstacles, trees } = createCity(scene, isNight);
+    const { obstacles, trees, asphaltMaterial } = createCity(scene, isNight);
+    if (isNight) createEnvironment(renderer, scene, true);
 
-    const player = buildVehicle(
+    const proceduralPlayer = buildVehicle(
       colorRef.current,
       1,
       vehicle.tiresUpgrade ?? 0,
@@ -168,6 +195,13 @@ export default function GameWorld({
       vehicle.engineUpgrade ?? 0,
       vehicle.suspensionUpgrade ?? 0,
     );
+    const player = new THREE.Group();
+    player.add(proceduralPlayer);
+    player.userData.wheels = proceduralPlayer.userData.wheels;
+    player.userData.frontHubs = proceduralPlayer.userData.frontHubs;
+    player.userData.sway = proceduralPlayer.userData.sway;
+    player.userData.tail = proceduralPlayer.userData.tail;
+    player.userData.lamp = proceduralPlayer.userData.lamp;
     player.position.set(0, 0, -1);
     scene.add(player);
     (player.userData.lamp as THREE.MeshStandardMaterial).emissiveIntensity = isNight ? 3 : 0.4;
@@ -177,6 +211,216 @@ export default function GameWorld({
       spot.target.position.set(0, 0, -16);
       player.add(spot, spot.target);
     }
+    // Start the actual licensed assets on the same canvas as the procedural fallback.
+    // The asset root is transformed from its named wheel pivots, not guessed from artwork.
+    const parseGlb = (data: ArrayBuffer) =>
+      new Promise<THREE.Group>((resolve, reject) => {
+        new GLTFLoader().parse(
+          data,
+          '',
+          (gltf) => resolve(gltf.scene),
+          (error) => reject(error),
+        );
+      });
+    const cachedTexture = async (url: string, colorSpace: THREE.ColorSpace) => {
+      const cached = await loadCachedAsset(url, assetAbort.signal);
+      try {
+        const texture = await new TextureLoader().loadAsync(cached.url);
+        texture.colorSpace = colorSpace;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+        return texture;
+      } finally {
+        cached.release();
+      }
+    };
+    void (async () => {
+      try {
+        const glbAsset = await loadCachedAsset(REALISM_ASSETS.vehicle, assetAbort.signal);
+        let glbData: ArrayBuffer;
+        try {
+          glbData = await (await fetch(glbAsset.url, { signal: assetAbort.signal })).arrayBuffer();
+        } finally {
+          glbAsset.release();
+        }
+        if (!active) return;
+        const [model, colorMap, normalMap, roughnessMap, hdrResult] = await Promise.all([
+          parseGlb(glbData),
+          cachedTexture(REALISM_ASSETS.asphaltColor, THREE.SRGBColorSpace).catch(() => null),
+          cachedTexture(REALISM_ASSETS.asphaltNormal, THREE.NoColorSpace).catch(() => null),
+          cachedTexture(REALISM_ASSETS.asphaltRoughness, THREE.NoColorSpace).catch(() => null),
+          !isNight
+            ? loadCachedAsset(REALISM_ASSETS.sky, assetAbort.signal).then(async (asset) => {
+                try {
+                  return await new HDRLoader().loadAsync(asset.url);
+                } finally {
+                  asset.release();
+                }
+              }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        if (!active) {
+          colorMap?.dispose();
+          normalMap?.dispose();
+          roughnessMap?.dispose();
+          hdrResult?.dispose();
+          model.traverse((object) => {
+            if (object instanceof THREE.Mesh) {
+              object.geometry.dispose();
+              const mats = Array.isArray(object.material) ? object.material : [object.material];
+              mats.forEach((mat) => mat.dispose());
+            }
+          });
+          return;
+        }
+        if (!colorMap || !normalMap || !roughnessMap || (!isNight && !hdrResult)) {
+          setSceneAssetWarning(true);
+        }
+        if (colorMap) {
+          colorMap.repeat.set(1, 1);
+          colorMap.needsUpdate = true;
+          loadedSurfaceTextures.push(colorMap);
+          asphaltMaterial.map = colorMap;
+        }
+        if (normalMap) {
+          normalMap.repeat.set(1, 1);
+          loadedSurfaceTextures.push(normalMap);
+          asphaltMaterial.normalMap = normalMap;
+          asphaltMaterial.normalScale.set(0.48, 0.48);
+        }
+        if (roughnessMap) {
+          roughnessMap.repeat.set(1, 1);
+          loadedSurfaceTextures.push(roughnessMap);
+          asphaltMaterial.roughnessMap = roughnessMap;
+        }
+        asphaltMaterial.roughness = 0.92;
+        asphaltMaterial.needsUpdate = true;
+        if (hdrResult) {
+          loadedHdr = hdrResult;
+          hdrResult.mapping = THREE.EquirectangularReflectionMapping;
+          hdrResult.colorSpace = THREE.LinearSRGBColorSpace;
+          scene.background = hdrResult;
+          scene.environment = hdrResult;
+          scene.environmentIntensity = 0.72;
+          renderer.toneMappingExposure = 0.92;
+          scene.remove(skyDome.group);
+        }
+
+        const hiddenWords = ['license plate', 'licenseplate', 'interiorsteeringemblem', 'steering emblem'];
+        const paintMaterials = new Set<THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial>();
+        let brakeMaterial: THREE.Material | null = null;
+        let headlightMaterial: THREE.Material | null = null;
+        model.traverse((object) => {
+          if (hiddenWords.some((word) => object.name.toLowerCase().replace(/[\s_-]/g, '').includes(word.replace(/[\s_-]/g, '')))) {
+            object.visible = false;
+          }
+          if (!(object instanceof THREE.Mesh)) return;
+          object.castShadow = true;
+          object.receiveShadow = true;
+          const source = Array.isArray(object.material) ? object.material : [object.material];
+          const cloned = source.map((original) => {
+            gltfOwnedMaterials.add(original);
+            const material = original.clone();
+            gltfOwnedMaterials.add(material);
+            Object.values(material).forEach((value) => {
+              if (value instanceof THREE.Texture) gltfOwnedTextures.add(value);
+            });
+            const name = original.name.toLowerCase();
+            if (name.startsWith('paint')) {
+              const typed = material as THREE.MeshPhysicalMaterial;
+              typed.color.set(colorRef.current);
+              typed.metalness = Math.max(typed.metalness, 0.35);
+              typed.roughness = Math.min(typed.roughness, 0.28);
+              typed.clearcoat = Math.max(typed.clearcoat, 0.7);
+              paintMaterials.add(typed);
+            }
+            if (name === 'brakelight') {
+              brakeMaterial = material;
+              material.userData.originalEmissiveIntensity =
+                (material as THREE.MeshStandardMaterial).emissiveIntensity ?? 0.3;
+            }
+            if (name === 'headlight') headlightMaterial = material;
+            return material;
+          });
+          object.material = Array.isArray(object.material) ? cloned : cloned[0];
+        });
+
+        const visual = new THREE.Group();
+        visual.add(model);
+        model.updateMatrixWorld(true);
+        const frontL = model.getObjectByName('WheelFrontL');
+        const frontR = model.getObjectByName('WheelFrontR');
+        const rearL = model.getObjectByName('WheelRearL');
+        const rearR = model.getObjectByName('WheelRearR');
+        const worldPos = (node: THREE.Object3D | undefined) => {
+          const p = new THREE.Vector3();
+          node?.getWorldPosition(p);
+          return p;
+        };
+        const frontMid = worldPos(frontL).add(worldPos(frontR)).multiplyScalar(0.5);
+        const rearMid = worldPos(rearL).add(worldPos(rearR)).multiplyScalar(0.5);
+        const forwardAxis = frontMid.sub(rearMid).setY(0).normalize();
+        if (forwardAxis.lengthSq() > 0.5) {
+          visual.quaternion.setFromUnitVectors(forwardAxis, new THREE.Vector3(0, 0, -1));
+        }
+        visual.updateMatrixWorld(true);
+        const initialBounds = new THREE.Box3().setFromObject(visual);
+        const initialSize = initialBounds.getSize(new THREE.Vector3());
+        const physicalLength = Math.max(initialSize.x, initialSize.z);
+        const modelScale = 4.45 / Math.max(physicalLength, 0.001);
+        visual.scale.setScalar(modelScale);
+        visual.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(visual);
+        const center = bounds.getCenter(new THREE.Vector3());
+        visual.position.set(-center.x, -bounds.min.y + 0.04, -center.z);
+
+        const modelMotion = new THREE.Group();
+        modelMotion.add(visual);
+        modelMotion.updateMatrixWorld(true);
+        // The imported wheels have arbitrary authored local rotations. Separate
+        // world-aligned steering/spin pivots preserve those original transforms.
+        const spinPivots: THREE.Group[] = [];
+        const steeringPivots: THREE.Group[] = [];
+        [frontL, frontR, rearL, rearR].forEach((wheel, index) => {
+          if (!wheel) return;
+          const wheelPosition = wheel.getWorldPosition(new THREE.Vector3());
+          const steeringPivot = new THREE.Group();
+          steeringPivot.position.copy(modelMotion.worldToLocal(wheelPosition));
+          modelMotion.add(steeringPivot);
+          const spinPivot = new THREE.Group();
+          steeringPivot.add(spinPivot);
+          modelMotion.updateMatrixWorld(true);
+          spinPivot.attach(wheel);
+          spinPivots.push(spinPivot);
+          if (index < 2) steeringPivots.push(steeringPivot);
+        });
+        const shadow = proceduralPlayer.children.find((child) => child instanceof THREE.Mesh) ?? null;
+        if (shadow) {
+          proceduralPlayer.remove(shadow);
+          player.add(shadow);
+        }
+        proceduralPlayer.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            const mats = Array.isArray(object.material) ? object.material : [object.material];
+            mats.forEach((material) => material.dispose());
+          }
+        });
+        player.remove(proceduralPlayer);
+        player.add(modelMotion);
+        player.userData.wheels = spinPivots;
+        player.userData.frontHubs = steeringPivots;
+        player.userData.sway = modelMotion;
+        player.userData.tail = undefined;
+        player.userData.paintMaterials = paintMaterials;
+        player.userData.brakeMaterial = brakeMaterial;
+        player.userData.lamp = headlightMaterial;
+        setModelStatus('ready');
+      } catch (error) {
+        if (assetAbort.signal.aborted || !active) return;
+        console.error('Yüksek detaylı araç/yüzey dosyaları yüklenemedi.', error);
+        setModelStatus('error');
+      }
+    })();
     const showroom = [
       { color: '#2f6676', x: -19.5, z: -9.5, cat: 'SUV' as const },
       { color: '#d9a93c', x: -12, z: -10, cat: 'Spor otomobil' as const },
@@ -253,12 +497,19 @@ export default function GameWorld({
       const key = event.key.toLowerCase();
       if (key === 'h' && !event.repeat) hornRef.current();
       keys.add(key);
-      if (key === 'c' && !event.repeat) cameraInterior = !cameraInterior;
+      if (key === 'c' && !event.repeat) {
+        cameraInterior = !cameraInterior;
+        setCameraMode(cameraInterior ? 'interior' : 'follow');
+      }
       if (key === 'r' && !event.repeat) {
         player.position.set(0, 0, -1);
         player.rotation.y = 0;
         velocity = 0;
       }
+    };
+    cameraControlRef.current = () => {
+      cameraInterior = !cameraInterior;
+      setCameraMode(cameraInterior ? 'interior' : 'follow');
     };
     const keyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
     window.addEventListener('keydown', keyDown, { passive: false });
@@ -392,8 +643,15 @@ export default function GameWorld({
       swayGroup.rotation.x = bodyPitch;
       swayGroup.rotation.z = bodyRoll;
       for (const hub of player.userData.frontHubs as THREE.Object3D[]) hub.rotation.y = -steering * 0.38;
-      const tailMat = player.userData.tail as THREE.MeshStandardMaterial;
-      tailMat.emissiveIntensity = accel < -2 ? 2.4 : isNight ? 1.1 : 0.45;
+      const proceduralTail = player.userData.tail as THREE.MeshStandardMaterial | undefined;
+      if (proceduralTail) proceduralTail.emissiveIntensity = accel < -2 ? 2.4 : isNight ? 1.1 : 0.45;
+      const brakeMaterial = player.userData.brakeMaterial as THREE.MeshStandardMaterial | null;
+      if (brakeMaterial?.emissive) {
+        brakeMaterial.emissiveIntensity =
+          accel < -2.3 ? 3.2 : Number(brakeMaterial.userData.originalEmissiveIntensity ?? 0.3);
+      }
+      const headlightMaterial = player.userData.lamp as THREE.MeshStandardMaterial | null;
+      if (headlightMaterial?.emissive) headlightMaterial.emissiveIntensity = isNight ? 2.4 : 0.2;
 
       sun.position.copy(player.position).add(sunOffset);
       sun.target.position.copy(player.position);
@@ -423,8 +681,8 @@ export default function GameWorld({
         .add(
           playerForward
             .clone()
-            .multiplyScalar(cameraInterior ? -4 : 5)
-            .add(new THREE.Vector3(0, cameraInterior ? 0.35 : 1.15, 0)),
+            .multiplyScalar(cameraInterior ? 8 : 5)
+            .add(new THREE.Vector3(0, cameraInterior ? 1.25 : 1.15, 0)),
         );
       if (speedRatio > 0.5 && !cameraInterior) {
         lookTarget.y += Math.sin(now * 0.05) * 0.012 * speedRatio;
@@ -436,6 +694,8 @@ export default function GameWorld({
     animationId = requestAnimationFrame(tick);
 
     return () => {
+      active = false;
+      assetAbort.abort();
       cancelAnimationFrame(animationId);
       resizeObserver.disconnect();
       window.removeEventListener('keydown', keyDown);
@@ -450,12 +710,17 @@ export default function GameWorld({
         }
       });
       scene.environment?.dispose();
+      loadedHdr?.dispose();
+      loadedSurfaceTextures.forEach((texture) => texture.dispose());
+      gltfOwnedMaterials.forEach((material) => material.dispose());
+      gltfOwnedTextures.forEach((texture) => texture.dispose());
       renderer.dispose();
       renderer.domElement.remove();
       touch.clear();
       keys.clear();
     };
   }, [
+    retryNonce,
     day,
     vehicle.color,
     vehicle.topSpeed,
@@ -469,7 +734,7 @@ export default function GameWorld({
 
   useEffect(() => {
     const canvas = fallbackCanvasRef.current;
-    if (!canvas || !webGlFailed) return;
+    if (!canvas || !webGlFailed || !fallbackEnabled) return;
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) return;
 
@@ -691,6 +956,7 @@ export default function GameWorld({
     };
   }, [
     webGlFailed,
+    fallbackEnabled,
     active,
     day,
     vehicle.color,
@@ -706,22 +972,126 @@ export default function GameWorld({
   };
 
   return (
-    <div className={`world-frame ${active ? 'world-active' : ''}`}>
+    <div
+      className={`world-frame ${active ? 'world-active' : ''} ${
+        rendererMode === 'webgl' || rendererMode === 'fallback' ? 'world-driving-active' : ''
+      }`}
+      data-renderer={webGlFailed ? (fallbackEnabled ? 'fallback' : 'unavailable') : rendererMode}
+      data-model-status={modelStatus}
+      data-testid="game-world-renderer"
+    >
       <div className="game-world-host" ref={hostRef} />
-      {webGlFailed && (
+      {webGlFailed && fallbackEnabled && (
         <canvas
           className="world-fallback-canvas"
           ref={fallbackCanvasRef}
           aria-label="WebGL kullanılamıyor; sürüş yedek görünümü"
         />
       )}
+      {!webGlFailed && modelStatus !== 'ready' && (
+        <div className={`hd-model-status hd-model-${modelStatus}`} role="status" aria-live="polite">
+          <span className="hd-model-status-light" />
+          {modelStatus === 'loading' ? (
+            <span>Yüksek detaylı araç ve çevre dosyaları hazırlanıyor</span>
+          ) : modelStatus === 'error' ? (
+            <>
+              <span>HD model yüklenemedi · özgün sahne aracı kullanılıyor</span>
+              <button type="button" onClick={() => {
+                setModelStatus('loading');
+                setRetryNonce((value) => value + 1);
+              }} data-testid="button-retry-model">Yeniden dene</button>
+            </>
+          ) : (
+            <span>Özgün sahne aracı</span>
+          )}
+        </div>
+      )}
+      {!webGlFailed && modelStatus === 'ready' && sceneAssetWarning && (
+        <div className="hd-model-status hd-model-error" role="status">
+          <span className="hd-model-status-light" />
+          <span>Çevre dosyalarından biri alınamadı; yerel yol yüzeyi korundu.</span>
+          <button type="button" onClick={() => {
+            setModelStatus('loading');
+            setRetryNonce((value) => value + 1);
+          }} data-testid="button-retry-scene-assets">Yeniden dene</button>
+        </div>
+      )}
+      <div className="world-action-bar" aria-label="Sahne seçenekleri">
+        {!webGlFailed && (
+          <>
+            <button type="button" onClick={() => cameraControlRef.current()} aria-label="Kamera görünümünü değiştir" title="Kamera · C" data-testid="button-camera-mode">
+              {cameraMode === 'follow' ? 'KOKPİT' : 'TAKİP'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = hostRef.current?.closest<HTMLElement>('.drive-scene') ??
+                  hostRef.current?.parentElement;
+                if (target?.requestFullscreen) void target.requestFullscreen().catch(() => undefined);
+              }}
+              aria-label="Tam ekran"
+              title="Tam ekran"
+              data-testid="button-world-fullscreen"
+            >
+              TAM EKRAN
+            </button>
+          </>
+        )}
+        <button type="button" onClick={() => setCreditsOpen(true)} aria-label="Görsel kaynaklar ve lisanslar" data-testid="button-world-credits">
+          KAYNAKLAR
+        </button>
+      </div>
+      {webGlFailed && !fallbackEnabled && (
+        <section className="graphics-diagnostic" role="alert" data-testid="graphics-diagnostic">
+          <span className="graphics-diagnostic-kicker">3D GRAFİK BAŞLATILAMADI</span>
+          <h2>3D grafik desteği kullanılamıyor.</h2>
+          <p>
+            Gerçek zamanlı 3D sürüş için WebGL 2 ve donanım hızlandırması gerekir. Tarayıcı
+            ayarlarından donanım hızlandırmayı açıp yeniden deneyin.
+          </p>
+          {modelStatus === 'error' && (
+            <p className="graphics-asset-warning">Araç veya çevre dosyası indirilemedi. Bağlantıyı kontrol edip yeniden deneyin.</p>
+          )}
+          <div className="graphics-diagnostic-actions">
+            <button type="button" className="diagnostic-primary" onClick={() => {
+              setFallbackEnabled(false);
+              setWebGlFailed(false);
+              setRendererMode('unavailable');
+              setModelStatus('loading');
+              setRetryNonce((value) => value + 1);
+            }} data-testid="button-retry-webgl">3D’yi yeniden dene</button>
+            <a href={window.location.href} target="_blank" rel="noreferrer" data-testid="link-open-new-tab">Yeni sekmede aç</a>
+            {!fallbackEnabled ? (
+              <button type="button" onClick={() => {
+                setFallbackEnabled(true);
+                setRendererMode('fallback');
+              }} data-testid="button-enable-2d">Basit 2D demo kullan</button>
+            ) : (
+              <button type="button" onClick={() => {
+                setFallbackEnabled(false);
+                setRendererMode('unavailable');
+              }} data-testid="button-disable-2d">2D demoyu kapat</button>
+            )}
+          </div>
+        </section>
+      )}
+      {webGlFailed && fallbackEnabled && (
+        <div className="fallback-mode-banner" role="status">
+          <strong>2D DEMO · GERÇEK 3D DEĞİL</strong>
+          <span>WebGL 2 veya donanım hızlandırması bulunamadı.</span>
+          <button type="button" onClick={() => {
+            setFallbackEnabled(false);
+            setRendererMode('unavailable');
+          }} data-testid="button-disable-2d">2D demoyu kapat</button>
+        </div>
+      )}
       <div className="world-location" aria-hidden="true">
         <span className="location-pulse" />
         İstanbul · Galata çevresi
       </div>
-      <div className="world-car-tag" aria-hidden="true">
+      <div className="world-car-tag">
         <span className="car-tag-dot" style={{ backgroundColor: vehicle.color }} />
-        {vehicle.name}
+        <span><strong>{vehicle.name}</strong><small>{modelStatus === 'ready' ? 'HD konsept gövde · performans: seçili araç' : 'Sahne modeli · performans: seçili araç'}</small></span>
       </div>
       <div className="touch-controls" aria-label="Dokunmatik sürüş kontrolleri">
         <div className="touch-steering">
@@ -787,9 +1157,24 @@ export default function GameWorld({
           ? 'WASD sürüş · H korna · R kurtarma'
           : 'WASD sürüş · C kamera · H korna · R kurtarma'}
       </div>
-      {webGlFailed && (
-        <div className="world-fallback-label" role="status">
-          3D hızlandırma bulunamadı · yedek sürüş görünümü
+      {creditsOpen && (
+        <div className="asset-credits-backdrop" role="presentation" onClick={() => setCreditsOpen(false)}>
+          <section className="asset-credits-dialog" role="dialog" aria-modal="true" aria-labelledby="asset-credits-title" onClick={(event) => event.stopPropagation()} data-testid="asset-credits-dialog">
+            <button type="button" className="asset-credits-close" onClick={() => setCreditsOpen(false)} aria-label="Kaynakları kapat">×</button>
+            <span className="graphics-diagnostic-kicker">GÖRSEL KAYNAKLAR</span>
+            <h2 id="asset-credits-title">Sahnenin kaynakları</h2>
+            <p>Bu varlıklar uzaktaki kaynaklardan alınır ve ilk indirmeden sonra bu tarayıcıda önbelleğe alınır.</p>
+            {ASSET_CREDITS.map((credit) => (
+              <article className="asset-credit-item" key={credit.title}>
+                <strong>{credit.title}</strong>
+                <span>{credit.author} · {credit.license}</span>
+                <small>{credit.changes}</small>
+                <a href={credit.url} target="_blank" rel="noreferrer">Kaynak ve lisans bilgisi</a>
+              </article>
+            ))}
+            <a className="asset-credit-file-link" href={`${import.meta.env.BASE_URL}asset-credits.txt`} target="_blank" rel="noreferrer">Tam atıf dosyasını aç</a>
+            <small className="asset-concept-note">Araç, yüksek detaylı bir konsept gövde görselleştirmesidir; oyun performans değerleri seçili galeri aracına aittir.</small>
+          </section>
         </div>
       )}
     </div>
