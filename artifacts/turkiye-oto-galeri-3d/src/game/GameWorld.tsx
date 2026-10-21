@@ -6,6 +6,7 @@ import { TextureLoader } from 'three';
 import type { Vehicle } from './types';
 import { ASSET_CREDITS, REALISM_ASSETS, loadCachedAsset } from './realismAssets';
 import { buildVehicle, createCity, createEnvironment, createPedestrian, createSky } from './sceneKit';
+import { disposeVehicleMaterials, isSharedVehicleGeometry } from './vehicleGeometry';
 
 type GameWorldProps = {
   vehicle: Vehicle;
@@ -222,6 +223,7 @@ export default function GameWorld({
           (error) => reject(error),
         );
       });
+    const useLicensedSportsModel = vehicle.category === 'Spor otomobil' || vehicle.category === 'Performans';
     const cachedTexture = async (url: string, colorSpace: THREE.ColorSpace) => {
       const cached = await loadCachedAsset(url, assetAbort.signal);
       try {
@@ -236,16 +238,18 @@ export default function GameWorld({
     };
     void (async () => {
       try {
-        const glbAsset = await loadCachedAsset(REALISM_ASSETS.vehicle, assetAbort.signal);
-        let glbData: ArrayBuffer;
-        try {
-          glbData = await (await fetch(glbAsset.url, { signal: assetAbort.signal })).arrayBuffer();
-        } finally {
-          glbAsset.release();
+        let glbData: ArrayBuffer | null = null;
+        if (useLicensedSportsModel) {
+          const glbAsset = await loadCachedAsset(REALISM_ASSETS.vehicle, assetAbort.signal);
+          try {
+            glbData = await (await fetch(glbAsset.url, { signal: assetAbort.signal })).arrayBuffer();
+          } finally {
+            glbAsset.release();
+          }
         }
         if (!active) return;
         const [model, colorMap, normalMap, roughnessMap, hdrResult] = await Promise.all([
-          parseGlb(glbData),
+          glbData ? parseGlb(glbData) : Promise.resolve(null),
           cachedTexture(REALISM_ASSETS.asphaltColor, THREE.SRGBColorSpace).catch(() => null),
           cachedTexture(REALISM_ASSETS.asphaltNormal, THREE.NoColorSpace).catch(() => null),
           cachedTexture(REALISM_ASSETS.asphaltRoughness, THREE.NoColorSpace).catch(() => null),
@@ -264,7 +268,7 @@ export default function GameWorld({
           normalMap?.dispose();
           roughnessMap?.dispose();
           hdrResult?.dispose();
-          model.traverse((object) => {
+          model?.traverse((object) => {
             if (object instanceof THREE.Mesh) {
               object.geometry.dispose();
               const mats = Array.isArray(object.material) ? object.material : [object.material];
@@ -304,6 +308,11 @@ export default function GameWorld({
           scene.environmentIntensity = 0.72;
           renderer.toneMappingExposure = 0.92;
           scene.remove(skyDome.group);
+        }
+
+        if (!model) {
+          setModelStatus('procedural');
+          return;
         }
 
         const hiddenWords = ['license plate', 'licenseplate', 'interiorsteeringemblem', 'steering emblem'];
@@ -399,12 +408,7 @@ export default function GameWorld({
           proceduralPlayer.remove(shadow);
           player.add(shadow);
         }
-        proceduralPlayer.traverse((object) => {
-          if (object instanceof THREE.Mesh) {
-            const mats = Array.isArray(object.material) ? object.material : [object.material];
-            mats.forEach((material) => material.dispose());
-          }
-        });
+        disposeVehicleMaterials(proceduralPlayer);
         player.remove(proceduralPlayer);
         player.add(modelMotion);
         player.userData.wheels = spinPivots;
@@ -702,7 +706,7 @@ export default function GameWorld({
       window.removeEventListener('keyup', keyUp);
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
-          object.geometry.dispose();
+          if (!isSharedVehicleGeometry(object.geometry)) object.geometry.dispose();
           const materials = Array.isArray(object.material)
             ? object.material
             : [object.material];
@@ -992,17 +996,17 @@ export default function GameWorld({
         <div className={`hd-model-status hd-model-${modelStatus}`} role="status" aria-live="polite">
           <span className="hd-model-status-light" />
           {modelStatus === 'loading' ? (
-            <span>Yüksek detaylı araç ve çevre dosyaları hazırlanıyor</span>
+            <span>{vehicle.category} gövdesi ve çevre görselleri hazırlanıyor</span>
           ) : modelStatus === 'error' ? (
             <>
-              <span>HD model yüklenemedi · özgün sahne aracı kullanılıyor</span>
+              <span>Konsept araç alınamadı · özgün {vehicle.category.toLocaleLowerCase('tr-TR')} gövde kullanılıyor</span>
               <button type="button" onClick={() => {
                 setModelStatus('loading');
                 setRetryNonce((value) => value + 1);
               }} data-testid="button-retry-model">Yeniden dene</button>
             </>
           ) : (
-            <span>Özgün sahne aracı</span>
+            <span>Özgün {vehicle.category.toLocaleLowerCase('tr-TR')} gövde</span>
           )}
         </div>
       )}
@@ -1091,7 +1095,7 @@ export default function GameWorld({
       </div>
       <div className="world-car-tag">
         <span className="car-tag-dot" style={{ backgroundColor: vehicle.color }} />
-        <span><strong>{vehicle.name}</strong><small>{modelStatus === 'ready' ? 'HD konsept gövde · performans: seçili araç' : 'Sahne modeli · performans: seçili araç'}</small></span>
+        <span><strong>{vehicle.name}</strong><small>{modelStatus === 'ready' ? 'Lisanslı spor konsept · performans: seçili araç' : `Özgün ${vehicle.category.toLocaleLowerCase('tr-TR')} gövde · performans: seçili araç`}</small></span>
       </div>
       <div className="touch-controls" aria-label="Dokunmatik sürüş kontrolleri">
         <div className="touch-steering">

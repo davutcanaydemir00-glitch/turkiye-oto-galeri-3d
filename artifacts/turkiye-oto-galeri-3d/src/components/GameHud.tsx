@@ -49,6 +49,7 @@ import type {
   UpgradeKind,
 } from '@/game/types';
 import './game-hud.css';
+import VehiclePreview from './VehiclePreview';
 
 type Screen =
   | 'menu'
@@ -208,7 +209,7 @@ function VehicleCard({
       <div className="vehicle-card-art">
         <div className="vehicle-art-grid" />
         <span className="vehicle-category">{vehicle.category}</span>
-        <CarFront className="vehicle-art-icon" strokeWidth={1.25} aria-hidden="true" />
+        <VehiclePreview category={vehicle.category} color={vehicle.color} label={vehicle.name} id={vehicle.id} />
         <div className="vehicle-color-chip" style={{ backgroundColor: vehicle.color }} />
       </div>
       <div className="vehicle-card-body">
@@ -502,7 +503,9 @@ export default function GameHud({
             <section className="service-layout">
               <div className="service-main">
                 <div className="service-status-card">
-                  <div className="service-car-icon"><CarFront size={28} /></div>
+                  <div className="service-car-icon">
+                    <VehiclePreview category={selectedCar?.category ?? 'Sedan'} color={selectedCar?.color ?? '#648479'} label={selectedCar?.name ?? vehicleName} id={`service-${selectedCar?.id ?? 'active'}`} />
+                  </div>
                   <div className="service-car-info"><span className="section-kicker">AKTİF ARAÇ</span><h2>{vehicleName}</h2><span>Güvenli sürüş için aracını hazır tut.</span></div>
                   <div className="service-state"><span className="live-dot" /> SERVİSE HAZIR</div>
                 </div>
@@ -570,7 +573,11 @@ export default function GameHud({
             <section className="customize-layout">
               <div className="customize-preview">
                 <div className="preview-topline"><span className="section-kicker">BOYA ATÖLYESİ</span><span><Sparkles size={14} /> KENDİ TARZIN</span></div>
-                <div className="preview-vehicle" style={{ '--paint-color': selectedColor } as CSSProperties}><div className="preview-car-glow" /><CarFront size={146} strokeWidth={1.1} /><span>{selectedCar?.name ?? vehicleName}</span></div>
+                <div className="preview-vehicle" style={{ '--paint-color': selectedColor } as CSSProperties}>
+                  <div className="preview-car-glow" />
+                  <VehiclePreview category={selectedCar?.category ?? 'Sedan'} color={selectedColor} label={selectedCar?.name ?? vehicleName} id={`customize-${selectedCar?.id ?? 'active'}-${selectedColor.slice(1)}`} />
+                  <span>{selectedCar?.name ?? vehicleName}</span>
+                </div>
                 <div className="preview-foot"><span>RENK ÖNİZLEMESİ</span><span className="selected-color-name">{paintOptions.find((color) => color.value === selectedColor)?.name}</span></div>
               </div>
               <div className="customize-panel">

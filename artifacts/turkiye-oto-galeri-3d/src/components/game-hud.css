@@ -132,6 +132,13 @@
 .vehicle-art-icon { position:relative;z-index:1;width:76px;height:76px;color:#35584f;filter:drop-shadow(0 8px 6px #3a514329); }
 .vehicle-category { position:absolute;z-index:2;left:10px;top:10px;padding:5px 7px;color:#44665b;background:#f7f7eecc;font-size:7px;font-weight:700;letter-spacing:.11em;text-transform:uppercase; }
 .vehicle-color-chip { position:absolute;z-index:2;right:10px;top:10px;width:12px;height:12px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 3px #34463a48; }
+.vehicle-preview { position:absolute;z-index:2;inset:0;display:grid;place-items:center;overflow:hidden; }
+.vehicle-preview img { display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 9px 5px #253b3230); }
+.vehicle-preview-caption { position:absolute;z-index:3;right:7px;bottom:5px;padding:3px 5px;color:#5e756b;background:#f4f6efce;font-size:6px;font-weight:700;letter-spacing:.035em; }
+.vehicle-preview-fallback { display:flex;align-items:center;gap:7px;max-width:90%;padding:8px 10px;color:#587267;background:#f3f6efde;font-size:8px;font-weight:650; }
+.vehicle-preview-fallback i { width:7px;height:7px;flex:none;border-radius:50%;background:#77a290;animation:preview-pulse 1.4s ease-in-out infinite; }
+.vehicle-preview-fallback.is-unsupported i { background:#b17b5d;animation:none; }
+@keyframes preview-pulse { 50% { opacity:.35;transform:scale(.8); } }
 .vehicle-card-body { padding:12px 13px 11px; }.vehicle-card-heading{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.vehicle-year{color:#8a9991;font-size:7px;font-weight:700;letter-spacing:.12em}.vehicle-card h3{margin:3px 0 0;color:#293f3b;font-family:'Barlow Condensed',sans-serif;font-size:19px;line-height:1.05}.condition-tag{padding:4px 6px;color:#40745f;background:#e6efe5;font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700}.condition-low{color:#a95d45;background:#f5e9df}
 .vehicle-facts{display:flex;gap:12px;margin:10px 0 12px;color:#83918a;font-size:9px}.vehicle-facts span{display:flex;align-items:center;gap:4px}.vehicle-facts svg{color:#78958a}
 .vehicle-card-footer{display:flex;align-items:flex-end;justify-content:space-between;gap:7px;padding-top:10px;border-top:1px solid #e5e9e1}.vehicle-card-footer > div{display:flex;flex-direction:column;gap:2px}.vehicle-card-footer small{color:#89968e;font-size:8px}.vehicle-card-footer strong{color:#2e4a43;font-family:'Barlow Condensed',sans-serif;font-size:21px;line-height:1}.vehicle-card-footer em{color:#779185;font-family:'DM Sans',sans-serif;font-size:10px;font-style:normal}
@@ -259,3 +266,23 @@
 @media (prefers-reduced-motion: reduce) {
   .game-hud *, .game-hud *:before, .game-hud *:after { scroll-behavior:auto!important; transition-duration:.01ms!important; animation-duration:.01ms!important; }
 }
+
+.preview-vehicle{position:relative;z-index:1;display:flex;min-height:245px;flex:1;align-items:center;flex-direction:column;justify-content:center;gap:8px;color:var(--paint-color,#67c7b2)}
+.preview-vehicle>span{position:relative;z-index:2;color:#e0e7db;font-family:'Barlow Condensed',sans-serif;font-size:17px;letter-spacing:.05em}
+.preview-vehicle .vehicle-preview{inset:0}
+.preview-vehicle .vehicle-preview img{filter:drop-shadow(0 13px 10px #10232270)}
+.preview-vehicle .vehicle-preview-caption{right:50%;bottom:37px;transform:translateX(50%);color:#e0e7db;background:#253936ce}
+.preview-vehicle .vehicle-preview-fallback{z-index:1;color:#deeadf;background:#233936c9}
+.service-car-icon{position:relative;flex:none;overflow:hidden}
+.service-car-icon .vehicle-preview{inset:0}
+.service-car-icon .vehicle-preview-caption{display:none}
+.service-car-icon .vehicle-preview-fallback{padding:4px;color:#557c6d;background:transparent;font-size:0}
+.service-car-icon .vehicle-preview-fallback i{width:8px;height:8px}
+
+/* The home-page scene is a thumbnail, not the full driving viewport. */
+.world-peek .graphics-diagnostic{padding:12px;justify-content:center;overflow:hidden}
+.world-peek .graphics-diagnostic-kicker{font-size:6px;letter-spacing:.08em}
+.world-peek .graphics-diagnostic h2{font-size:17px;line-height:1.1;margin:6px 0}
+.world-peek .graphics-diagnostic p{font-size:8px;line-height:1.4;margin:0}
+.world-peek .graphics-diagnostic-actions,
+.world-peek .graphics-diagnostic>small{display:none}
