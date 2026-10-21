@@ -1,36 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bodyStations, bodySurfaceY, cabinRoofY, cabinSidePoint, cabinStations, createVehicleShell, gridSurface, interpolate, SHAPES, type WheelArchCut } from './vehicleShell';
 import type { VehicleClass } from './types';
-
-type ShapeSpec = {
-  length: number;
-  width: number;
-  ride: number;
-  roof: number;
-  cabinStart: number;
-  cabinEnd: number;
-  cabinWidth: number;
-  cabinRoof: number;
-  wheelBase: number;
-  wheelRadius: number;
-  pickup?: boolean;
-  van?: boolean;
-  classic?: boolean;
-  sport?: boolean;
-};
-
-const SHAPES: Record<VehicleClass, ShapeSpec> = {
-  'Şehir otomobili': { length: 3.75, width: 1.68, ride: 0.39, roof: 1.42, cabinStart: -1.13, cabinEnd: 1.24, cabinWidth: 0.69, cabinRoof: 1.75, wheelBase: 2.35, wheelRadius: 0.34 },
-  Sedan: { length: 4.55, width: 1.82, ride: 0.39, roof: 1.42, cabinStart: -1.25, cabinEnd: 1.42, cabinWidth: 0.72, cabinRoof: 1.79, wheelBase: 2.72, wheelRadius: 0.36 },
-  Hatchback: { length: 4.05, width: 1.78, ride: 0.39, roof: 1.44, cabinStart: -1.15, cabinEnd: 1.55, cabinWidth: 0.7, cabinRoof: 1.78, wheelBase: 2.52, wheelRadius: 0.35 },
-  SUV: { length: 4.65, width: 1.91, ride: 0.46, roof: 1.67, cabinStart: -1.34, cabinEnd: 1.47, cabinWidth: 0.76, cabinRoof: 2.04, wheelBase: 2.78, wheelRadius: 0.405 },
-  Pickup: { length: 5.15, width: 1.94, ride: 0.48, roof: 1.65, cabinStart: -1.32, cabinEnd: 0.55, cabinWidth: 0.73, cabinRoof: 2.02, wheelBase: 3.18, wheelRadius: 0.42, pickup: true },
-  'Spor otomobil': { length: 4.45, width: 1.98, ride: 0.34, roof: 1.08, cabinStart: -1.26, cabinEnd: 1.18, cabinWidth: 0.69, cabinRoof: 1.49, wheelBase: 2.68, wheelRadius: 0.39, sport: true },
-  'Lüks otomobil': { length: 5.0, width: 1.91, ride: 0.4, roof: 1.49, cabinStart: -1.5, cabinEnd: 1.62, cabinWidth: 0.74, cabinRoof: 1.86, wheelBase: 3.02, wheelRadius: 0.37 },
-  Klasik: { length: 4.8, width: 1.88, ride: 0.41, roof: 1.46, cabinStart: -1.43, cabinEnd: 1.4, cabinWidth: 0.72, cabinRoof: 1.83, wheelBase: 2.82, wheelRadius: 0.38, classic: true },
-  'Hafif ticari': { length: 4.75, width: 1.9, ride: 0.46, roof: 1.85, cabinStart: -1.42, cabinEnd: 1.65, cabinWidth: 0.75, cabinRoof: 2.17, wheelBase: 2.92, wheelRadius: 0.37, van: true },
-  Performans: { length: 4.55, width: 2.0, ride: 0.32, roof: 1.03, cabinStart: -1.33, cabinEnd: 1.13, cabinWidth: 0.7, cabinRoof: 1.43, wheelBase: 2.75, wheelRadius: 0.4, sport: true },
-};
 
 const shared = new Map<string, THREE.BufferGeometry>();
 const sharedGeometrySet = new Set<THREE.BufferGeometry>();
@@ -71,109 +42,6 @@ const addMesh = (parent: THREE.Object3D, geometry: THREE.BufferGeometry, materia
   parent.add(item);
   return item;
 };
-
-function interpolate(stations: number[][], z: number, key: number) {
-  let index = 0;
-  while (index < stations.length - 2 && z > stations[index + 1][0]) index++;
-  const a = stations[index];
-  const b = stations[index + 1];
-  const t = THREE.MathUtils.clamp((z - a[0]) / (b[0] - a[0]), 0, 1);
-  const p0 = stations[Math.max(index - 1, 0)][key];
-  const p1 = a[key];
-  const p2 = b[key];
-  const p3 = stations[Math.min(index + 2, stations.length - 1)][key];
-  return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
-}
-
-type WheelArchCut = { z: number; radius: number; centerY: number };
-
-function isWheelArchOpening(z: number, x: number, y: number, width: number, cuts: WheelArchCut[]) {
-  if (Math.abs(x) < width * .72) return false;
-  return cuts.some(({ z: axleZ, radius, centerY }) => {
-    const dz = Math.abs(z - axleZ);
-    if (dz > radius + .055) return false;
-    const archTop = centerY + Math.sqrt(Math.max(0, radius * radius - dz * dz)) + .035;
-    return y < archTop && y > centerY - radius - .08;
-  });
-}
-
-function roundedShell(key: string, stations: number[][], segments = 64, rings = 28, wheelCuts: WheelArchCut[] = []) {
-  return cached(key, () => {
-    const positions: number[] = [];
-    const uvs: number[] = [];
-    const indices: number[] = [];
-    const minZ = stations[0][0];
-    const maxZ = stations[stations.length - 1][0];
-    for (let iz = 0; iz <= segments; iz++) {
-      const z = minZ + (maxZ - minZ) * iz / segments;
-      const width = Math.max(0.025, interpolate(stations, z, 1));
-      const bottom = interpolate(stations, z, 2);
-      const top = interpolate(stations, z, 3);
-      const center = (top + bottom) * 0.5;
-      const radius = Math.max(0.04, (top - bottom) * 0.5);
-      for (let ir = 0; ir <= rings; ir++) {
-        const angle = ir / rings * Math.PI * 2;
-        positions.push(Math.sin(angle) * width, center + Math.cos(angle) * radius, z);
-        uvs.push(iz / segments, ir / rings);
-        if (iz < segments && ir < rings) {
-          const a = iz * (rings + 1) + ir;
-          const b = a + rings + 1;
-          const sampleZ = z + (maxZ - minZ) / segments * .5;
-          const sampleAngle = (ir + .5) / rings * Math.PI * 2;
-          const sampleX = Math.sin(sampleAngle) * width;
-          const sampleY = center + Math.cos(sampleAngle) * radius;
-          if (isWheelArchOpening(sampleZ, sampleX, sampleY, width, wheelCuts)) continue;
-          indices.push(a, b, a + 1, b, b + 1, a + 1);
-        }
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    return geometry;
-  });
-}
-
-function bodyStations(spec: ShapeSpec, isCabin = false): number[][] {
-  const half = spec.length / 2;
-  if (isCabin) {
-    const { cabinStart: a, cabinEnd: b, cabinWidth: w, cabinRoof: r, roof } = spec;
-    return [
-      [a - .06, .12, roof - .05, roof + .04],
-      [a + .18, w * .78, roof - .12, r - .06],
-      [a + .44, w, roof - .1, r],
-      [(a + b) / 2, w * 1.01, roof - .1, r],
-      [b - .34, w * .96, roof - .1, r - .02],
-      [b - .08, w * .7, roof - .05, r - .09],
-      [b + .04, .12, roof - .04, roof + .02],
-    ];
-  }
-  const { ride, roof } = spec;
-  const w = spec.width * .5;
-  const sport = spec.sport;
-  return [
-    [-half, .12, ride + .1, ride + .19],
-    [-half + .16, w * .78, ride + .025, ride + (sport ? .33 : .36)],
-    [-half + .42, w * .94, ride, roof - .16],
-    [-half + .86, w, ride, roof - .12],
-    [-.45, w * 1.015, ride, roof - .14],
-    [.15, w, ride, roof - .12],
-    [half - .62, w * .98, ride, roof - .15],
-    [half - .28, w * .88, ride + .015, ride + .32],
-    [half - .08, w * .58, ride + .08, ride + .22],
-    [half, .08, ride + .13, ride + .18],
-  ];
-}
-
-function quadGeometry(points: THREE.Vector3[]) {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flatMap((p) => [p.x, p.y, p.z]), 3));
-  geometry.setIndex([0, 1, 2, 0, 2, 3]);
-  geometry.computeVertexNormals();
-  return geometry;
-}
 
 function makeWheelGeometry() {
   return cached('detailed-wheel-v1', () => {
@@ -247,7 +115,7 @@ export function createDetailedVehicle(
   const wheels: THREE.Object3D[] = [];
   const frontHubs: THREE.Object3D[] = [];
   const paint = new THREE.MeshPhysicalMaterial({ color, metalness: .48, roughness: .24, clearcoat: 1, clearcoatRoughness: .065, envMapIntensity: 1.1 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: '#17313b', metalness: .32, roughness: .12, clearcoat: .9, transparent: true, opacity: .88, side: THREE.DoubleSide });
+  const glass = new THREE.MeshPhysicalMaterial({ color: '#10242c', metalness: .32, roughness: .1, clearcoat: .95, transparent: true, opacity: .96, side: THREE.DoubleSide });
   const black = new THREE.MeshStandardMaterial({ color: '#111719', roughness: .58, metalness: .12 });
   const alloy = new THREE.MeshStandardMaterial({ color: '#bdc5c3', roughness: .22, metalness: .9 });
   const rubber = new THREE.MeshStandardMaterial({ color: '#141719', roughness: .82 });
@@ -257,43 +125,42 @@ export function createDetailedVehicle(
   const chrome = new THREE.MeshStandardMaterial({ color: '#d5d8d3', roughness: .24, metalness: .92 });
   const brakeMat = new THREE.MeshStandardMaterial({ color: brakeUpgrade > 1 ? '#c87843' : '#8c382f', roughness: .36, metalness: .35 });
 
-  addMesh(body, roundedShell(`body-${category}-v5-t${tireUpgrade}`, bodyStations(spec), 72, 36, archCuts), paint);
-  addMesh(body, roundedShell(`cabin-${category}-v4`, bodyStations(spec, true), 48, 24), paint);
-  const { cabinStart: cs, cabinEnd: ce, cabinWidth: cw, roof } = spec;
+  const mainStations = bodyStations(spec);
+  const cabStations = cabinStations(spec);
+  addMesh(body, cached(`body-${category}-v6-t${tireUpgrade}`, () => createVehicleShell(mainStations, 84, 48, archCuts)), paint);
+  addMesh(body, cached(`cabin-${category}-v5`, () => createVehicleShell(cabStations, 64, 48, [], true)), paint);
+  const { cabinStart: cs, cabinEnd: ce, cabinWidth: cw } = spec;
   const windowMat = glass;
-  // Curved side glazing, divided into front and rear panes by a slim B-pillar.
+  // Each glass patch evaluates the same cabin loft profile as the painted shell.
   const windowGeometry = cached(`windows-${category}-v3`, () => {
     const parts: THREE.BufferGeometry[] = [];
     for (const side of [-1, 1]) {
-      for (const [a, b] of [[cs + .43, (cs + ce) / 2 - .035], [(cs + ce) / 2 + .035, ce - .38]]) {
-        const z0 = a as number; const z1 = b as number;
-        const x = side * (cw * .91);
-        const baseY = roof - .03;
-        const topY = spec.cabinRoof - .08;
-        const geom = quadGeometry([
-          new THREE.Vector3(x * .88, baseY, z0),
-          new THREE.Vector3(x * .88, baseY, z1),
-          new THREE.Vector3(x * .76, topY, z1 - .12),
-          new THREE.Vector3(x * .76, topY, z0 + .12),
-        ]);
-        parts.push(geom);
+      for (const [paneStart, paneEnd] of [[0, .46], [.54, 1]]) {
+        parts.push(gridSurface(12, 20, (u, v) => {
+          const frontZ = THREE.MathUtils.lerp(cs + .015, cs - .42, v);
+          const rearZ = THREE.MathUtils.lerp(ce - .015, ce + .42, v);
+          const paneU = THREE.MathUtils.lerp(paneStart, paneEnd, u);
+          return cabinSidePoint(cabStations, THREE.MathUtils.lerp(frontZ, rearZ, paneU), v, side);
+        }));
       }
     }
     return mergeGeometries(parts)!;
   });
   addMesh(body, windowGeometry, windowMat, false);
-  const windshield = cached(`windscreen-${category}-v2`, () => quadGeometry([
-    new THREE.Vector3(-cw * .85, roof + .06, cs + .26),
-    new THREE.Vector3(cw * .85, roof + .06, cs + .26),
-    new THREE.Vector3(cw * .78, spec.cabinRoof - .07, cs + .73),
-    new THREE.Vector3(-cw * .78, spec.cabinRoof - .07, cs + .73),
-  ]));
-  const rearGlass = cached(`rear-glass-${category}-v2`, () => quadGeometry([
-    new THREE.Vector3(-cw * .78, spec.cabinRoof - .08, ce - .72),
-    new THREE.Vector3(cw * .78, spec.cabinRoof - .08, ce - .72),
-    new THREE.Vector3(cw * .85, roof + .05, ce - .22),
-    new THREE.Vector3(-cw * .85, roof + .05, ce - .22),
-  ]));
+  const windshield = cached(`windscreen-${category}-v3`, () => gridSurface(18, 24, (u, v) => {
+    const z = THREE.MathUtils.lerp(cs - .44, cs, v);
+    const width = interpolate(cabStations, z, 1);
+    const top = interpolate(cabStations, z, 3);
+    const x = width * THREE.MathUtils.lerp(-.77, .77, u);
+    return new THREE.Vector3(x, cabinRoofY(width, top, x) + .008, z);
+  }));
+  const rearGlass = cached(`rear-glass-${category}-v3`, () => gridSurface(18, 24, (u, v) => {
+    const z = THREE.MathUtils.lerp(ce, ce + .44, v);
+    const width = interpolate(cabStations, z, 1);
+    const top = interpolate(cabStations, z, 3);
+    const x = width * THREE.MathUtils.lerp(-.77, .77, u);
+    return new THREE.Vector3(x, cabinRoofY(width, top, x) + .008, z);
+  }));
   addMesh(body, windshield, windowMat, false);
   addMesh(body, rearGlass, windowMat, false);
 
@@ -304,21 +171,34 @@ export function createDetailedVehicle(
   const rearLightDetails: typeof details = [];
   const chromeDetails: typeof details = [];
   const lensGeo = cached('led-lens-v2', () => new THREE.SphereGeometry(1, 20, 12));
+  const frontLampZ = -spec.length / 2 - .025;
+  const frontLampX = spec.width * .24;
+  const frontCapTop = interpolate(mainStations, -spec.length / 2, 5);
+  const frontLampY = spec.ride + (frontCapTop - spec.ride) * .58;
+  const rearLampZ = spec.length / 2 + .012;
   // Integrated front/rear fascia, slim projector housings and clear lens surfaces.
-  blackDetails.push(boxEntry(box(spec.width * .67, .13, .07), 0, spec.ride + .16, -spec.length / 2 + .16));
-  blackDetails.push(boxEntry(box(spec.width * .8, .1, .08), 0, spec.ride + .09, spec.length / 2 - .15));
+  blackDetails.push(boxEntry(box(spec.width * .67, .13, .07), 0, spec.ride + .17, -spec.length / 2 - .018));
+  blackDetails.push(boxEntry(box(spec.width * .8, .1, .08), 0, spec.ride + .1, spec.length / 2 + .012));
   for (const side of [-1, 1]) {
-    lampDetails.push(boxEntry(lensGeo, side * spec.width * .31, spec.ride + .29, -spec.length / 2 + .32, .28, .07, .085, side * -.12));
-    rearLightDetails.push(boxEntry(lensGeo, side * spec.width * .34, spec.ride + .3, spec.length / 2 - .22, .24, .075, .09, side * .1));
-    chromeDetails.push(boxEntry(box(.18, .045, .04), side * spec.width * .43, spec.ride + .13, -spec.length / 2 + .2));
-    // Mirror pods, flush door handles, window beltline and understated panel seams.
-    details.push(boxEntry(lensGeo, side * (cw + .12), spec.cabinRoof - .27, cs + .12, .12, .075, .16));
-    details.push(boxEntry(box(.11, .026, .035), side * (spec.width * .49), roof - .12, -.18));
-    details.push(boxEntry(box(.012, .013, 1.04), side * (spec.width * .495), roof - .21, .16));
-    details.push(boxEntry(box(.012, .012, .72), side * (spec.width * .497), roof - .22, .94));
+    const rearLampX = side * spec.width * .22;
+    const rearCapTop = interpolate(mainStations, spec.length / 2, 5);
+    const rearLampY = spec.ride + (rearCapTop - spec.ride) * .58;
+    lampDetails.push(boxEntry(lensGeo, side * frontLampX, frontLampY, frontLampZ, .18, .06, .055, side * -.12));
+    rearLightDetails.push(boxEntry(lensGeo, rearLampX, rearLampY, rearLampZ, .16, .065, .055, side * .1));
+    chromeDetails.push(boxEntry(box(.18, .045, .04), side * spec.width * .43, spec.ride + .16, -spec.length / 2 - .024));
+    // A short painted mirror arm joins the pod to the A-pillar instead of floating beside it.
+    details.push(boxEntry(box(.19, .035, .045), side * (cw * .91), spec.cabinBase + .26, cs - .055));
+    details.push(boxEntry(lensGeo, side * (cw + .105), spec.cabinBase + .29, cs - .065, .115, .07, .14));
+    // Flush handles and subtle door seams follow the broad side panels.
+    const handleX = side * spec.width * .47;
+    const handleZ = -.12;
+    const seamX = side * spec.width * .485;
+    details.push(boxEntry(box(.11, .027, .035), handleX + side * .006, bodySurfaceY(mainStations, handleZ, handleX) + .016, handleZ));
+    details.push(boxEntry(box(.012, .013, 1.04), seamX + side * .008, bodySurfaceY(mainStations, .12, seamX) + .01, .12));
+    details.push(boxEntry(box(.012, .012, .72), seamX + side * .008, bodySurfaceY(mainStations, .98, seamX) + .01, .98));
   }
-  blackDetails.push(boxEntry(box(.22, .12, .08), 0, spec.ride + .18, -spec.length / 2 + .14));
-  chromeDetails.push(boxEntry(box(.36, .028, .035), 0, spec.ride + .19, -spec.length / 2 + .11));
+  blackDetails.push(boxEntry(box(.22, .12, .08), 0, spec.ride + .19, -spec.length / 2 - .028));
+  chromeDetails.push(boxEntry(box(.36, .028, .035), 0, spec.ride + .2, -spec.length / 2 - .032));
   staticLayer(body, blackDetails, black);
   staticLayer(body, details, black);
   staticLayer(body, lampDetails, lampMat);
@@ -433,11 +313,11 @@ export function createDetailedVehicle(
   // Cabin hint: dashboard, seats and steering rim are visible through the tinted glazing.
   const cabinDark = new THREE.MeshStandardMaterial({ color: '#171c1d', roughness: .72 });
   const interior: typeof details = [];
-  interior.push(boxEntry(box(cw * 1.25, .11, .48), 0, roof + .07, cs + .35));
+  interior.push(boxEntry(box(cw * 1.25, .11, .48), 0, spec.cabinBase + .08, cs + .35));
   for (const z of [cs + .92, cs + 1.42]) {
     for (const side of [-1, 1]) {
-      interior.push(boxEntry(box(.34, .42, .29), side * .33, roof - .03, z));
-      interior.push(boxEntry(box(.3, .11, .08), side * .33, roof + .21, z - .13));
+      interior.push(boxEntry(box(.34, .42, .29), side * .33, spec.cabinBase + .24, z));
+      interior.push(boxEntry(box(.3, .11, .08), side * .33, spec.cabinBase + .48, z - .13));
     }
   }
   staticLayer(body, interior, cabinDark);
@@ -449,6 +329,7 @@ export function createDetailedVehicle(
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = .045;
     shadow.renderOrder = 1;
+    shadow.userData.contactShadow = true;
     car.add(shadow);
   }
   const classScale = category === 'SUV' ? [1.03, 1.04, 1.02] : category === 'Pickup' ? [1.02, 1.04, 1.1] : spec.sport ? [1.04, 1, 1.03] : [1, 1, 1];
@@ -480,4 +361,15 @@ export function disposeVehicleMaterials(vehicle: THREE.Object3D) {
 
 export function isSharedVehicleGeometry(geometry: THREE.BufferGeometry) {
   return sharedGeometrySet.has(geometry);
+}
+
+export function getVehicleVisualBounds(vehicle: THREE.Object3D) {
+  vehicle.updateMatrixWorld(true);
+  const bounds = new THREE.Box3();
+  vehicle.traverse((node) => {
+    if (node instanceof THREE.Mesh && !node.userData.contactShadow) {
+      bounds.expandByObject(node, true);
+    }
+  });
+  return bounds;
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { VehicleClass } from '@/game/types';
-import { createDetailedVehicle, disposeVehicleMaterials } from '@/game/vehicleGeometry';
+import { createDetailedVehicle, disposeVehicleMaterials, getVehicleVisualBounds } from '@/game/vehicleGeometry';
 
 type PreviewResult = { image: string | null; unsupported: boolean };
 type Request = { key: string; category: VehicleClass; color: string };
@@ -76,9 +76,32 @@ function runQueue() {
   const car = createDetailedVehicle(job.color, 1, 0, job.category, 0, 0, 0, false);
   car.rotation.y = -0.32;
   scene.add(car);
-  const camera = new THREE.PerspectiveCamera(34, 2, 0.1, 40);
-  camera.position.set(5.25, 3.15, -7.4);
-  camera.lookAt(0, 1.02, 0);
+  car.updateMatrixWorld(true);
+  const bounds = getVehicleVisualBounds(car);
+  const target = bounds.getCenter(new THREE.Vector3());
+  const camera = new THREE.PerspectiveCamera(34, 2, 0.1, 50);
+  const direction = new THREE.Vector3(5.25, 3.15, -7.4).normalize();
+  const forward = direction.clone().negate();
+  const right = forward.clone().cross(new THREE.Vector3(0, 1, 0)).normalize();
+  const cameraUp = right.clone().cross(forward).normalize();
+  const verticalTangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const horizontalTangent = verticalTangent * camera.aspect;
+  let distance = 0;
+  for (const x of [bounds.min.x, bounds.max.x]) {
+    for (const y of [bounds.min.y, bounds.max.y]) {
+      for (const z of [bounds.min.z, bounds.max.z]) {
+        const relative = new THREE.Vector3(x, y, z).sub(target);
+        const depthOffset = relative.dot(direction);
+        distance = Math.max(
+          distance,
+          depthOffset + Math.abs(relative.dot(right)) / horizontalTangent,
+          depthOffset + Math.abs(relative.dot(cameraUp)) / verticalTangent,
+        );
+      }
+    }
+  }
+  camera.position.copy(target).addScaledVector(direction, distance * 1.1 + .18);
+  camera.lookAt(target);
   try {
     activeRenderer.render(scene, camera);
     const image = activeRenderer.domElement.toDataURL('image/webp', 0.84);
