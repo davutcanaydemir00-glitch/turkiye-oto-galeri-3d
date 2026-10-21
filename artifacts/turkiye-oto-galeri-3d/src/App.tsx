@@ -1,0 +1,684 @@
+import { useEffect, useMemo, useState } from 'react';
+import GameHud from '@/components/GameHud';
+import GameWorld from '@/game/GameWorld';
+import '@/game/game-app.css';
+import {
+  formatLira,
+  getDailyLedger,
+  getVehicleValue,
+  GALLERY_EXPANSION_COST,
+  makeNewGame,
+  MARKET_STOCK,
+  normalizeVehicle,
+  REPAIR_PARTS,
+  SAVE_KEY,
+  STAFF_HIRE_COST,
+  STARTER_CAR,
+  UPGRADE_BASE_COST,
+  validateSave,
+  type GameSave,
+  type GameScreen,
+  type NegotiationResult,
+  type RepairPart,
+  type StaffRole,
+  type UpgradeKind,
+  type Vehicle,
+} from '@/game/types';
+
+function loadSave(): GameSave {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return makeNewGame();
+    return validateSave(JSON.parse(raw)) ?? makeNewGame();
+  } catch {
+    return makeNewGame();
+  }
+}
+
+function storedSaveIsBroken(): boolean {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return !!raw && !validateSave(JSON.parse(raw));
+  } catch {
+    return true;
+  }
+}
+
+function storedSaveIsValid(): boolean {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return !!raw && validateSave(JSON.parse(raw)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function App() {
+  const [save, setSave] = useState<GameSave>(loadSave);
+  const [screen, setScreen] = useState<GameScreen>(() =>
+    new URLSearchParams(window.location.search).get('screen') === 'drive'
+      ? 'drive'
+      : 'menu',
+  );
+  const [speed, setSpeed] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [saveWarning, setSaveWarning] = useState(storedSaveIsBroken);
+  const [hasExistingSave, setHasExistingSave] = useState(storedSaveIsValid);
+  const [paused, setPaused] = useState(false);
+  const vehicle = useMemo(
+    () =>
+      save.ownedCars.find((car) => car.id === save.activeVehicleId) ??
+      save.ownedCars[0] ??
+      makeNewGame().ownedCars[0],
+    [save.ownedCars, save.activeVehicleId],
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+      setSaveWarning(false);
+    } catch {
+      setNotice('Kayıt yapılamadı. Cihazında yeterli depolama alanı olmayabilir.');
+    }
+  }, [save]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(''), 3600);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
+  const updateVehicle = (id: string, updater: (car: Vehicle) => Vehicle) => {
+    setSave((current) => ({
+      ...current,
+      ownedCars: current.ownedCars.map((car) =>
+        car.id === id ? updater(car) : car,
+      ),
+    }));
+  };
+
+  const buyCar = (id: string, negotiatedPrice?: number) => {
+    setSave((current) => {
+      const car = current.marketCars.find((item) => item.id === id);
+      if (!car) {
+        setNotice('Bu araç artık pazarda bulunmuyor.');
+        return current;
+      }
+      const price = Math.floor(negotiatedPrice ?? car.price);
+      if (!Number.isFinite(price) || price <= 0 || price > car.price) {
+        setNotice('Satın alma fiyatı geçerli değil.');
+        return current;
+      }
+      if (current.money < price) {
+        setNotice('Bu aracı almak için yeterli bakiyen yok.');
+        return current;
+      }
+      if (current.ownedCars.length >= current.galleryLevel * 3) {
+        setNotice('Galeri kapasitesi dolu. İşletme ekranından alanını genişlet.');
+        return current;
+      }
+      setNotice(`${car.name}, ${formatLira(price)} karşılığında satın alındı.`);
+      return {
+        ...current,
+        money: current.money - price,
+        ownedCars: [...current.ownedCars, normalizeVehicle({ ...car, price, repairCost: 0 })],
+        marketCars: current.marketCars.filter((item) => item.id !== id),
+      };
+    });
+  };
+
+  const negotiateCar = (id: string, offer: number): NegotiationResult => {
+    const car = save.marketCars.find((item) => item.id === id);
+    if (!car || !Number.isFinite(offer) || offer <= 0) {
+      return { outcome: 'rejected', price: 0, message: 'Satıcı bu teklifi değerlendiremiyor.' };
+    }
+    const cleanOffer = Math.floor(offer);
+    if (cleanOffer >= car.price * 0.98) {
+      return {
+        outcome: 'accepted',
+        price: Math.min(cleanOffer, car.price),
+        message: 'Satıcı teklifini kabul etti. Aracı bu fiyatla satın alabilirsin.',
+      };
+    }
+    if (cleanOffer >= car.price * (car.condition < 60 ? 0.82 : 0.88)) {
+      const counterPrice = Math.ceil((car.price * 0.96) / 1_000) * 1_000;
+      return {
+        outcome: 'counter',
+        price: counterPrice,
+        message: `Satıcı ${formatLira(counterPrice)} karşı teklif verdi.`,
+      };
+    }
+    return {
+      outcome: 'rejected',
+      price: 0,
+      message: 'Satıcı teklifi reddetti. Daha yüksek bir teklif deneyebilirsin.',
+    };
+  };
+
+  const selectVehicle = (id: string) => {
+    setSave((current) => {
+      if (!current.ownedCars.some((car) => car.id === id)) return current;
+      setNotice(`${current.ownedCars.find((car) => car.id === id)?.name} araca geçildi.`);
+      return { ...current, activeVehicleId: id };
+    });
+  };
+
+  const sellCar = (id: string, askingPrice: number) => {
+    const price = Math.floor(askingPrice);
+    setSave((current) => {
+      const car = current.ownedCars.find((item) => item.id === id);
+      if (!car) {
+        setNotice('Bu araç artık garajında değil.');
+        return current;
+      }
+      if (current.listings[id] !== undefined) {
+        setNotice('Bu araç zaten satışta.');
+        return current;
+      }
+      if (current.ownedCars.length === 1) {
+        setNotice('Son aracını satışa çıkarmadan önce başka bir araç al.');
+        return current;
+      }
+      if (!Number.isFinite(price) || price <= 0) {
+        setNotice('Satış fiyatı sıfırdan büyük olmalı.');
+        return current;
+      }
+      setNotice(`${car.name} ${formatLira(price)} fiyatıyla ilana eklendi.`);
+      return {
+        ...current,
+        listings: { ...current.listings, [id]: price },
+      };
+    });
+  };
+
+  const cancelListing = (id: string) => {
+    setSave((current) => {
+      if (current.listings[id] === undefined) return current;
+      const listings = { ...current.listings };
+      delete listings[id];
+      setNotice('Araç ilanı geri çekildi.');
+      return { ...current, listings };
+    });
+  };
+
+  const paintCar = (id: string, color: string) => {
+    if (!/^#[\da-f]{6}$/i.test(color)) {
+      setNotice('Geçerli bir boya rengi seç.');
+      return;
+    }
+    const cost = 9_000;
+    setSave((current) => {
+      const car = current.ownedCars.find((item) => item.id === id);
+      if (!car) return current;
+      if (car.color.toLowerCase() === color.toLowerCase()) {
+        setNotice('Araç zaten bu renkte.');
+        return current;
+      }
+      if (current.money < cost) {
+        setNotice(`Boya işlemi için ${formatLira(cost)} gerekiyor.`);
+        return current;
+      }
+      setNotice(`${car.name} boyandı. ${formatLira(cost)} ödendi.`);
+      return {
+        ...current,
+        money: current.money - cost,
+        ownedCars: current.ownedCars.map((item) =>
+          item.id === id ? { ...item, color } : item,
+        ),
+      };
+    });
+  };
+
+  const upgradeCar = (id: string, kind: UpgradeKind) => {
+    const car = save.ownedCars.find((item) => item.id === id);
+    if (!car) {
+      setNotice('Yükseltme için garajından bir araç seç.');
+      return;
+    }
+    const propertyByKind = {
+      engine: 'engineUpgrade',
+      tires: 'tiresUpgrade',
+      brakes: 'brakesUpgrade',
+      suspension: 'suspensionUpgrade',
+    } as const;
+    const level = car[propertyByKind[kind]] ?? 0;
+    if (level >= 3) {
+      setNotice('Bu yükseltme en üst seviyede.');
+      return;
+    }
+    const cost = UPGRADE_BASE_COST[kind] * (level + 1);
+    if (save.money < cost) {
+      setNotice(`Bu yükseltme için ${formatLira(cost)} gerekiyor.`);
+      return;
+    }
+    const upgradedCar: Vehicle = {
+      ...car,
+      [propertyByKind[kind]]: level + 1,
+      modValue: (car.modValue ?? 0) + cost,
+    };
+    if (kind === 'engine') {
+      upgradedCar.topSpeed += 18;
+      upgradedCar.acceleration = Math.max(4, upgradedCar.acceleration - 1.3);
+      upgradedCar.engine = Math.min(100, upgradedCar.engine + 3);
+    }
+    setSave({
+      ...save,
+      money: save.money - cost,
+      ownedCars: save.ownedCars.map((item) =>
+        item.id === id ? upgradedCar : item,
+      ),
+    });
+    setNotice(
+      `${car.name} için ${kind === 'engine' ? 'motor' : kind === 'tires' ? 'lastik ve jant' : kind === 'brakes' ? 'fren' : 'süspansiyon'} yükseltmesi yapıldı. ${formatLira(cost)} ödendi.`,
+    );
+  };
+
+  const buyPart = (part: RepairPart) => {
+    const item = REPAIR_PARTS.find((candidate) => candidate.id === part);
+    if (!item) return;
+    setSave((current) => {
+      if (current.money < item.price) {
+        setNotice(`${item.name} almak için ${formatLira(item.price)} gerekiyor.`);
+        return current;
+      }
+      setNotice(`${item.name} yedek parçası stoğa eklendi.`);
+      return {
+        ...current,
+        money: current.money - item.price,
+        partsInventory: {
+          ...current.partsInventory,
+          [part]: Math.min(999, current.partsInventory[part] + 1),
+        },
+      };
+    });
+  };
+
+  const repairPart = (id: string, part: RepairPart) => {
+    const specification = REPAIR_PARTS.find((candidate) => candidate.id === part);
+    if (!specification) return;
+    setSave((current) => {
+      const car = current.ownedCars.find((item) => item.id === id);
+      if (!car) return current;
+      const health = car.partHealth?.[part] ?? 100;
+      if (health >= 100) {
+        setNotice(`${specification.name} sağlam; onarım gerekmiyor.`);
+        return current;
+      }
+      if ((current.partsInventory[part] ?? 0) < 1) {
+        setNotice(`${specification.name} parçası stokta yok. Yedek parça mağazasına git.`);
+        return current;
+      }
+      const mechanicDiscount = Math.min(0.32, current.employees.mechanic * 0.08);
+      const laborCost = Math.max(
+        500,
+        Math.round(specification.labor * (1 - mechanicDiscount)),
+      );
+      if (current.money < laborCost) {
+        setNotice(`İşçilik için ${formatLira(laborCost)} gerekiyor.`);
+        return current;
+      }
+      const enginePart = ['engine', 'oil', 'radiator', 'transmission'].includes(part);
+      const updatedCar: Vehicle = {
+        ...car,
+        condition:
+          part === 'body'
+            ? 100
+            : Math.min(100, car.condition + (100 - health) * 0.18),
+        engine: enginePart
+          ? Math.min(100, car.engine + Math.max(8, (100 - health) * 0.45))
+          : car.engine,
+        repairCost: (car.repairCost ?? 0) + specification.price + laborCost,
+        partHealth: {
+          ...car.partHealth,
+          [part]: 100,
+        } as Vehicle['partHealth'],
+      };
+      setNotice(
+        `${car.name}: ${specification.name} onarıldı. ${formatLira(laborCost)} işçilik ödendi.`,
+      );
+      return {
+        ...current,
+        money: current.money - laborCost,
+        partsInventory: {
+          ...current.partsInventory,
+          [part]: Math.max(0, current.partsInventory[part] - 1),
+        },
+        ownedCars: current.ownedCars.map((item) =>
+          item.id === id ? updatedCar : item,
+        ),
+      };
+    });
+  };
+
+  const refuel = () => {
+    setSave((current) => {
+      const car =
+        current.ownedCars.find((item) => item.id === current.activeVehicleId) ??
+        current.ownedCars[0];
+      if (!car) {
+        setNotice('Yakıt almak için önce bir aracın olmalı.');
+        return current;
+      }
+      if (car.fuel >= 100) {
+        setNotice('Depo zaten dolu.');
+        return current;
+      }
+      const cost = Math.ceil((100 - car.fuel) * 42);
+      if (current.money < cost) {
+        setNotice(`Depoyu doldurmak için ${formatLira(cost)} gerekiyor.`);
+        return current;
+      }
+      setNotice(`Depo dolduruldu. ${formatLira(cost)} ödendi.`);
+      return {
+        ...current,
+        money: current.money - cost,
+        ownedCars: current.ownedCars.map((item) =>
+          item.id === car.id ? { ...item, fuel: 100 } : item,
+        ),
+      };
+    });
+  };
+
+  const expandGallery = () => {
+    setSave((current) => {
+      if (current.galleryLevel >= 3) {
+        setNotice('Galeri en üst kapasiteye ulaştı.');
+        return current;
+      }
+      const cost = GALLERY_EXPANSION_COST[current.galleryLevel];
+      if (current.money < cost) {
+        setNotice(`Galeri alanını büyütmek için ${formatLira(cost)} gerekiyor.`);
+        return current;
+      }
+      setNotice(`Galeri ${current.galleryLevel + 1}. seviyeye yükseltildi.`);
+      return {
+        ...current,
+        money: current.money - cost,
+        galleryLevel: current.galleryLevel + 1,
+      };
+    });
+  };
+
+  const hireEmployee = (role: StaffRole) => {
+    const roleLimits: Record<StaffRole, number> = {
+      sales: 5,
+      mechanic: 5,
+      manager: 2,
+    };
+    setSave((current) => {
+      if (current.employees[role] >= roleLimits[role]) {
+        setNotice('Bu görev için çalışan kapasitesi dolu.');
+        return current;
+      }
+      const cost = STAFF_HIRE_COST[role];
+      if (current.money < cost) {
+        setNotice(`İşe alım için ${formatLira(cost)} gerekiyor.`);
+        return current;
+      }
+      setNotice(`${role === 'sales' ? 'Satış danışmanı' : role === 'mechanic' ? 'Usta' : 'Yönetici'} işe alındı.`);
+      return {
+        ...current,
+        money: current.money - cost,
+        employees: {
+          ...current.employees,
+          [role]: current.employees[role] + 1,
+        },
+      };
+    });
+  };
+
+  const useFuel = (amount: number) => {
+    const safeAmount = Math.max(0, amount);
+    setSave((current) => ({
+      ...current,
+      ownedCars: current.ownedCars.map((car, index) =>
+        car.id === current.activeVehicleId || (index === 0 && !current.activeVehicleId)
+          ? {
+              ...car,
+              fuel: Math.max(0, car.fuel - safeAmount),
+              km: car.km + Math.round(safeAmount * 5),
+              partHealth: {
+                ...car.partHealth,
+                oil: Math.max(0, (car.partHealth?.oil ?? 100) - safeAmount * 0.22),
+                tires: Math.max(0, (car.partHealth?.tires ?? 100) - safeAmount * 0.035),
+              } as Vehicle['partHealth'],
+            }
+          : car,
+      ),
+    }));
+  };
+
+  const nextDay = () => {
+    setSave((current) => {
+      const { rent, wages, income: dailyCustomerIncome, net } = getDailyLedger(
+        current.galleryLevel,
+        current.employees,
+      );
+      const nextDayNumber = current.day + 1;
+      const eligibleSales = current.ownedCars.flatMap((car) => {
+        const askingPrice = current.listings[car.id];
+        if (askingPrice === undefined || askingPrice > getVehicleValue(car) * 1.15) {
+          return [];
+        }
+        return [{ car, salePrice: askingPrice }];
+      });
+      const completedSales = eligibleSales.slice(
+        0,
+        Math.max(0, current.ownedCars.length - 1),
+      );
+      const salesRevenue = completedSales.reduce(
+        (total, sale) =>
+          total + sale.salePrice - Math.round(sale.salePrice * 0.04),
+        0,
+      );
+      if (current.money + net + salesRevenue < 0) {
+        setNotice('Yeni güne geçmek için kira ve maaşları karşılayacak bakiye gerekli.');
+        return current;
+      }
+      const saleRecords = completedSales.map(({ car, salePrice }, index) => ({
+        id: `${car.id}-${nextDayNumber}-${current.history.length + index}`,
+        vehicleName: car.name,
+        price: salePrice,
+        commission: Math.round(salePrice * 0.04),
+        purchasePrice: car.price,
+        repairCost: car.repairCost ?? 0,
+        upgradeCost: car.modValue ?? 0,
+        profit:
+          salePrice -
+          Math.round(salePrice * 0.04) -
+          car.price -
+          (car.repairCost ?? 0) -
+          (car.modValue ?? 0),
+        day: nextDayNumber,
+      }));
+      const newProfit =
+        current.totalProfit +
+        saleRecords.reduce((total, sale) => total + sale.profit, 0);
+      const completedIds = new Set(completedSales.map(({ car }) => car.id));
+      const listings = Object.fromEntries(
+        Object.entries(current.listings).filter(([id]) => !completedIds.has(id)),
+      );
+      const returnedToMarket = completedSales.map(({ car, salePrice }, index) => {
+        const catalogModel =
+          MARKET_STOCK.find((model) => model.name === car.name) ?? STARTER_CAR;
+        return normalizeVehicle({
+          ...catalogModel,
+          id: `market-${nextDayNumber}-${index}-${car.id}`,
+          price: Math.max(1, Math.round(salePrice * 1.04)),
+          year: car.year,
+          km: car.km + 500,
+          color: car.color,
+          condition: car.condition,
+          engine: car.engine,
+          fuel: Math.max(0, car.fuel - 3),
+          repairCost: 0,
+        });
+      });
+      const unsoldCount =
+        Object.keys(current.listings).length - completedSales.length;
+      const summary = [
+        `Gün ${nextDayNumber}`,
+        `müşteri geliri ${formatLira(dailyCustomerIncome)}`,
+        `kira ve maaş ${formatLira(rent + wages)}`,
+      ];
+      if (saleRecords.length) {
+        summary.push(`${saleRecords.length} araç satıldı: ${formatLira(salesRevenue)}`);
+      }
+      if (unsoldCount) summary.push(`${unsoldCount} ilan beklemede`);
+      setNotice(`${summary.join(' · ')}.`);
+      return {
+        ...current,
+        day: nextDayNumber,
+        money: current.money + net + salesRevenue,
+        ownedCars: current.ownedCars.filter((car) => !completedIds.has(car.id)),
+        activeVehicleId: completedIds.has(current.activeVehicleId)
+          ? current.ownedCars.find((car) => !completedIds.has(car.id))?.id ?? ''
+          : current.activeVehicleId,
+        listings,
+        marketCars: [...current.marketCars, ...returnedToMarket],
+        history: [...saleRecords, ...current.history],
+        totalProfit: newProfit,
+        level: Math.max(
+          current.level,
+          1 + Math.floor(Math.max(0, newProfit) / 500_000),
+        ),
+      };
+    });
+  };
+
+  const saveNow = () => {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+      setSaveWarning(false);
+      setNotice('Oyunun bu cihaza kaydedildi.');
+    } catch {
+      setNotice('Kayıt başarısız. Cihazında depolama alanını kontrol et.');
+    }
+  };
+
+  const startNewGame = () => {
+    if (
+      (hasExistingSave || saveWarning) &&
+      !window.confirm(
+        'Mevcut yerel kayıt silinip yeni oyun başlatılsın mı? Bu işlem geri alınamaz.',
+      )
+    ) {
+      return;
+    }
+    const freshSave = makeNewGame();
+    setSave(freshSave);
+    setHasExistingSave(true);
+    setSaveWarning(false);
+    setScreen('drive');
+    setPaused(false);
+    setSpeed(0);
+    setNotice('Yeni oyun başladı. Başlangıç bakiyen 500.000 ₺.');
+  };
+
+  const navigate = (target: GameScreen) => {
+    setScreen(target);
+    setPaused(false);
+    if (target !== 'drive') setSpeed(0);
+  };
+
+  const vehicleValue = getVehicleValue(vehicle);
+  const hasSave = typeof localStorage !== 'undefined';
+
+  return (
+    <main className="game-app">
+      <GameHud
+        screen={screen}
+        money={save.money}
+        day={save.day}
+        speed={speed}
+        fuel={vehicle.fuel}
+        condition={vehicle.condition}
+        vehicleName={vehicle.name}
+        activeVehicleId={vehicle.id}
+        ownedCars={save.ownedCars}
+        marketCars={save.marketCars}
+        onNavigate={navigate}
+        onBuy={buyCar}
+        onNegotiate={negotiateCar}
+        onSell={sellCar}
+        onCancelListing={cancelListing}
+        onSelectVehicle={selectVehicle}
+        listings={save.listings}
+        history={save.history}
+        totalProfit={save.totalProfit}
+        level={save.level}
+        galleryLevel={save.galleryLevel}
+        employees={save.employees}
+        onExpandGallery={expandGallery}
+        onHireEmployee={hireEmployee}
+        onRepairPart={repairPart}
+        onBuyPart={buyPart}
+        partsInventory={save.partsInventory}
+        onPaint={paintCar}
+        onUpgrade={upgradeCar}
+        onRefuel={refuel}
+        onNextDay={nextDay}
+        onNewGame={startNewGame}
+        onExit={() => setNotice('Oyundan çıkmak için tarayıcı sekmesini kapatabilirsin.')}
+        onPause={() => {
+          setPaused((value) => !value);
+          setSpeed(0);
+        }}
+        hasExistingSave={hasExistingSave}
+        paused={paused}
+        onSave={saveNow}
+      >
+        <GameWorld
+          vehicle={vehicle}
+          active={screen === 'drive' && !paused}
+          day={save.day}
+          onSpeed={setSpeed}
+          onFuelUse={useFuel}
+          onCrash={() => {
+            updateVehicle(vehicle.id, (car) => ({
+              ...car,
+              condition: Math.max(0, car.condition - 2),
+              partHealth: {
+                ...car.partHealth,
+                body: Math.max(0, (car.partHealth?.body ?? car.condition) - 5),
+              } as Vehicle['partHealth'],
+            }));
+            setNotice('Çarpışma! Aracın kondisyonu düştü.');
+          }}
+        />
+      </GameHud>
+      {screen === 'settings' && (
+        <div className="local-save-note" role="note" data-testid="text-local-save-note">
+          Kayıt bu cihazda tutulur; farklı cihazlarla otomatik eşitlenmez.
+        </div>
+      )}
+      {notice && (
+        <div className="game-notice" role="status" data-testid="status-notice">
+          {notice}
+        </div>
+      )}
+      {saveWarning && (
+        <div className="save-warning" role="alert" data-testid="status-save-warning">
+          Kayıt dosyası okunamadı; güvenli bir yeni oyun başlatıldı.
+          <button
+            type="button"
+            data-testid="button-dismiss-save-warning"
+            onClick={() => setSaveWarning(false)}
+          >
+            Kapat
+          </button>
+        </div>
+      )}
+      <span className="sr-only" data-testid="status-storage">
+        {hasSave
+          ? 'Kayıt bu cihazda tutulur ve cihazlar arasında eşitlenmez.'
+          : 'Bu tarayıcı yerel kayıt desteği sağlamıyor.'}
+      </span>
+      <span className="sr-only" data-testid="text-vehicle-value">
+        Tahmini araç değeri {formatLira(vehicleValue)}
+      </span>
+    </main>
+  );
+}
+
+export default App;

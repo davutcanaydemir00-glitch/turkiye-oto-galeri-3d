@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Türkiye Oto Galeri 3D",
+  "short_name": "Oto Galeri 3D",
+  "description": "İstanbul sokaklarında sürüş ve oto galeri işletme simülasyonu.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#213638",
+  "theme_color": "#213638",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

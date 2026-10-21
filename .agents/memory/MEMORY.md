@@ -1,0 +1,1 @@
+- [WebGL preview fallback](webgl-preview-fallback.md) — Replit’s screenshot browser may lack WebGL; keep the non-WebGL game view usable.

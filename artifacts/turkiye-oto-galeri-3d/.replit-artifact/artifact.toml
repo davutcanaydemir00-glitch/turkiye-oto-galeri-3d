@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Türkiye Oto Galeri 3D"
+description = "Türkçe, mobil uyumlu bir 3D oto galeri ve araç alım-satım simülasyonu. Şehirde sürüş, araç pazarı, garaj, bakım ve yerel kayıt özelliklerini içerir."
+version = "1.0.0"
+id = "artifacts/turkiye-oto-galeri-3d"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24629
+
+[services.development]
+run = "pnpm --filter @workspace/turkiye-oto-galeri-3d run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/turkiye-oto-galeri-3d", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/turkiye-oto-galeri-3d/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24629"
+BASE_PATH = "/"
