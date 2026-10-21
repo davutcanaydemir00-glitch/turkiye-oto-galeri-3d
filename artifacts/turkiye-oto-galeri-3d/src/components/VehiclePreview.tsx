@@ -1,19 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { VehicleClass } from '@/game/types';
+import { DEFAULT_VISUAL_PROFILE } from '@/game/types';
+import type { VehicleClass, VehicleVisualProfile } from '@/game/types';
 import {
   clearFleetLoadError,
   createFleetVehicle,
   disposeFleetVehicle,
-  getFleetAssetId,
+  getFleetAssetIdForProfile,
+  getFleetProfileLabel,
   loadFleetSourcePreview,
   loadFleetTemplate,
   type FleetAssetId,
 } from '@/game/fleetAssets';
 
 type PreviewResult = { image: string | null; unsupported: boolean; error?: string };
-type Request = { key: string; assetId: FleetAssetId; color: string };
+type Request = { key: string; assetId: FleetAssetId; color: string; visualProfile: VehicleVisualProfile };
 type PreviewState = { image: string | null; sourceImage: string | null; unsupported: boolean; error: string | null };
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -24,6 +26,17 @@ const images = new Map<string, string>();
 const pending = new Map<string, Array<(result: PreviewResult) => void>>();
 const queue: Request[] = [];
 let rendering = false;
+const maxPreviewSnapshots = 16;
+
+function cachePreview(key: string, image: string) {
+  images.delete(key);
+  images.set(key, image);
+  while (images.size > maxPreviewSnapshots) {
+    const oldest = images.keys().next().value as string | undefined;
+    if (!oldest) break;
+    images.delete(oldest);
+  }
+}
 
 function disposePreviewRenderer() {
   environment?.dispose();
@@ -77,7 +90,7 @@ function getRenderer() {
     };
     renderer.domElement.addEventListener('webglcontextlost', contextLossHandler, false);
     renderer.setPixelRatio(1);
-    renderer.setSize(320, 160);
+    renderer.setSize(480, 270);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -101,7 +114,7 @@ function finish(key: string, result: PreviewResult) {
 
 function frameCamera(camera: THREE.PerspectiveCamera, bounds: THREE.Box3) {
   const target = bounds.getCenter(new THREE.Vector3());
-  const direction = new THREE.Vector3(5.25, 3.15, -7.4).normalize();
+  const direction = new THREE.Vector3(5.7, 2.4, -8.2).normalize();
   const forward = direction.clone().negate();
   const right = forward.clone().cross(new THREE.Vector3(0, 1, 0)).normalize();
   const cameraUp = right.clone().cross(forward).normalize();
@@ -137,7 +150,7 @@ function runQueue() {
     return;
   }
   void loadFleetTemplate(job.assetId)
-    .then(() => createFleetVehicle(job.assetId, job.color))
+      .then(() => createFleetVehicle(job.assetId, job.color, { visualProfile: job.visualProfile }))
     .then((car) => {
       const scene = new THREE.Scene();
       scene.background = new THREE.Color('#d9e4e0');
@@ -154,7 +167,7 @@ function runQueue() {
       scene.add(car);
       car.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(car);
-      const camera = new THREE.PerspectiveCamera(34, 2, 0.1, 50);
+      const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 60);
       frameCamera(camera, bounds);
       try {
         const gl = activeRenderer.getContext();
@@ -172,7 +185,7 @@ function runQueue() {
         if (gl.isContextLost() || !image.startsWith('data:image/webp') || image.length < 900) {
           throw new Error('Önizleme yakalanamadı.');
         }
-        images.set(job.key, image);
+        cachePreview(job.key, image);
         finish(job.key, { image, unsupported: false });
       } catch {
         if (renderer === activeRenderer) failPreviewRenderer();
@@ -195,11 +208,12 @@ function runQueue() {
     });
 }
 
-function requestPreview(assetId: FleetAssetId, color: string) {
-  const key = `${assetId}|${color.toLowerCase()}`;
+function requestPreview(assetId: FleetAssetId, visualProfile: VehicleVisualProfile, color: string) {
+  const key = `${assetId}|${visualProfile}|${color.toLowerCase()}`;
   return new Promise<PreviewResult>((resolve) => {
     const hit = images.get(key);
     if (hit) {
+      cachePreview(key, hit);
       resolve({ image: hit, unsupported: false });
       return;
     }
@@ -209,7 +223,7 @@ function requestPreview(assetId: FleetAssetId, color: string) {
       return;
     }
     pending.set(key, [resolve]);
-    queue.push({ key, assetId, color });
+    queue.push({ key, assetId, color, visualProfile });
     runQueue();
   });
 }
@@ -222,21 +236,57 @@ function validCategory(category: string): VehicleClass {
   return categories.includes(category as VehicleClass) ? category as VehicleClass : 'Sedan';
 }
 
-export default function VehiclePreview({ category, color, label, id }: { category: string; color: string; label?: string; id: string }) {
+export default function VehiclePreview({
+  category,
+  visualProfile,
+  color,
+  label,
+  id,
+}: {
+  category: string;
+  visualProfile?: VehicleVisualProfile;
+  color: string;
+  label?: string;
+  id: string;
+}) {
+  const previewRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<PreviewState>({ image: null, sourceImage: null, unsupported: false, error: null });
 
   useEffect(() => {
+    const element = previewRef.current;
+    if (!element) return;
+    if (!('IntersectionObserver' in window)) {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
+      rootMargin: '240px 0px',
+      threshold: 0.01,
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!inView) {
+      setResult((state) => state.image
+        ? { ...state, image: null, unsupported: false, error: null }
+        : state);
+      return;
+    }
     let mounted = true;
     const className = validCategory(category);
-    const assetId = getFleetAssetId(className);
+    const profile = visualProfile ?? DEFAULT_VISUAL_PROFILE[className];
+    const assetId = getFleetAssetIdForProfile(profile);
     setResult({ image: null, sourceImage: null, unsupported: false, error: null });
     void loadFleetSourcePreview(assetId).then((sourceImage) => {
       if (mounted) setResult((state) => ({ ...state, sourceImage }));
     }).catch(() => {
       if (mounted) setResult((state) => state.image ? state : ({ ...state, error: 'Kaynak görseli yüklenemedi.' }));
     });
-    void requestPreview(assetId, color).then((preview) => {
+    void requestPreview(assetId, profile, color).then((preview) => {
       if (!mounted) return;
       setResult((state) => ({
         ...state,
@@ -246,23 +296,24 @@ export default function VehiclePreview({ category, color, label, id }: { categor
       }));
     });
     return () => { mounted = false; };
-  }, [category, color, retry]);
+  }, [category, visualProfile, color, retry, inView]);
 
   const hasRenderedModel = Boolean(result.image);
   const sourceOnly = !hasRenderedModel && Boolean(result.sourceImage);
   const retryModel = () => {
-    const assetId = getFleetAssetId(validCategory(category));
+    const profile = visualProfile ?? DEFAULT_VISUAL_PROFILE[validCategory(category)];
+    const assetId = getFleetAssetIdForProfile(profile);
     if (result.error) clearFleetLoadError(assetId);
     retryPreviewRenderer();
     setRetry((current) => current + 1);
   };
 
   return (
-    <div className="vehicle-preview" data-testid={`vehicle-preview-${id}`} data-model-state={result.error ? 'error' : hasRenderedModel ? 'ready' : sourceOnly ? 'source' : 'loading'}>
+    <div className="vehicle-preview" ref={previewRef} data-testid={`vehicle-preview-${id}`} data-profile={visualProfile ?? DEFAULT_VISUAL_PROFILE[validCategory(category)]} data-model-state={result.error ? 'error' : hasRenderedModel ? 'ready' : sourceOnly ? 'source' : 'loading'}>
       {(result.image || result.sourceImage) ? (
         <img
           src={result.image ?? result.sourceImage ?? undefined}
-          alt={hasRenderedModel ? `${label ?? category} seçili boyayla yetkili 3B araç görünümü` : `${label ?? category} lisanslı kaynak model görünümü, boya uygulanmadı`}
+          alt={hasRenderedModel ? `${label ?? category} ${getFleetProfileLabel(visualProfile ?? DEFAULT_VISUAL_PROFILE[validCategory(category)])} seçili boyayla 3B görünüm` : `${label ?? category} lisanslı kaynak model görünümü, boya uygulanmadı`}
         />
       ) : (
         <div className={`vehicle-preview-fallback ${result.error ? 'is-error' : result.unsupported ? 'is-unsupported' : ''}`} role="status">

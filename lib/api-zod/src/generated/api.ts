@@ -13,7 +13,7 @@ import * as zod from 'zod';
  * @summary Download a licensed fleet model or its source preview
  */
 export const GetVehicleAssetParams = zod.object({
-  "assetId": zod.enum(['sedan', 'hatch', 'suv', 'pickup', 'van', 'classic', 'sport']),
+  "assetId": zod.enum(['sedan', 'hatch', 'suv', 'pickup', 'van', 'classic', 'sport', 'hypercar', 'passenger-van', 'pickup-covered']),
   "kind": zod.enum(['model', 'preview'])
 })
 

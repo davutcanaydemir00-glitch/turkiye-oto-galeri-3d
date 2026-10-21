@@ -58,6 +58,27 @@ export const ASSET_CREDITS = [
     changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
   },
   {
+    title: '037 konsept otomobil · hiper performans',
+    author: 'Unity Fan',
+    license: 'CC0 · Kamu malı',
+    url: 'https://sketchfab.com/3d-models/free-concept-car-037-public-domain-cc0-646a3a31b0224379b6e767abc34d58dd',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi, tekerlek bağlantıları ve pist paketi geometrisi.',
+  },
+  {
+    title: 'Yan camlı yolcu vanı',
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/passenger-van-with-side-windows-474dd4a2',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
+    title: 'Tonneau kapaklı çift kabin pickup',
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/crew-cab-pickup-with-tonneau-cover-059c14f0',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
     title: 'Kloppenheim 06 Pure Sky · Asphalt 02',
     author: 'Poly Haven',
     license: 'CC0',

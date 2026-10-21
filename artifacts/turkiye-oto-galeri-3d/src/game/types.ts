@@ -23,6 +23,32 @@ export type VehicleClass =
   | 'Hafif ticari'
   | 'Performans';
 
+export type VehicleVisualProfile =
+  | 'hatch-city'
+  | 'hatch-sport'
+  | 'hatch-touring'
+  | 'sedan-stock'
+  | 'sedan-luxury'
+  | 'sedan-sport'
+  | 'sedan-touring'
+  | 'suv-stock'
+  | 'suv-adventure'
+  | 'suv-tour'
+  | 'pickup-open'
+  | 'pickup-work'
+  | 'pickup-offroad'
+  | 'pickup-covered'
+  | 'pickup-covered-adventure'
+  | 'van-cargo'
+  | 'van-passenger'
+  | 'van-adventure'
+  | 'classic-stock'
+  | 'classic-restomod'
+  | 'sport-gt'
+  | 'sport-track'
+  | 'hypercar-road'
+  | 'hypercar-track';
+
 export type UpgradeKind = 'engine' | 'tires' | 'brakes' | 'suspension';
 export type RepairPart =
   | 'engine'
@@ -100,6 +126,7 @@ export type Vehicle = {
   id: string;
   name: string;
   category: VehicleClass;
+  visualProfile?: VehicleVisualProfile;
   price: number;
   year: number;
   km: number;
@@ -138,6 +165,7 @@ export type NegotiationResult = {
 
 export type GameSave = {
   version: 1;
+  catalogRevision: number;
   money: number;
   day: number;
   activeVehicleId: string;
@@ -153,11 +181,36 @@ export type GameSave = {
 };
 
 export const SAVE_KEY = 'turkiye-oto-galeri-save-v1';
+export const CATALOG_REVISION = 1;
+
+export const DEFAULT_VISUAL_PROFILE: Record<VehicleClass, VehicleVisualProfile> = {
+  'Şehir otomobili': 'hatch-city',
+  Sedan: 'sedan-stock',
+  Hatchback: 'hatch-sport',
+  SUV: 'suv-stock',
+  Pickup: 'pickup-open',
+  'Spor otomobil': 'sport-gt',
+  'Lüks otomobil': 'sedan-luxury',
+  Klasik: 'classic-stock',
+  'Hafif ticari': 'van-cargo',
+  Performans: 'sport-track',
+};
+
+export const VEHICLE_VISUAL_PROFILES: VehicleVisualProfile[] = [
+  'hatch-city', 'hatch-sport', 'hatch-touring',
+  'sedan-stock', 'sedan-luxury', 'sedan-sport', 'sedan-touring',
+  'suv-stock', 'suv-adventure', 'suv-tour',
+  'pickup-open', 'pickup-work', 'pickup-offroad', 'pickup-covered', 'pickup-covered-adventure',
+  'van-cargo', 'van-passenger', 'van-adventure',
+  'classic-stock', 'classic-restomod',
+  'sport-gt', 'sport-track', 'hypercar-road', 'hypercar-track',
+];
 
 export const STARTER_CAR: Vehicle = {
   id: 'starter-01',
   name: 'Anadolu Rota 1.4',
   category: 'Şehir otomobili',
+  visualProfile: 'hatch-city',
   price: 185_000,
   year: 2016,
   km: 112_400,
@@ -174,6 +227,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-01',
     name: 'Marmara Lale 1.6',
     category: 'Sedan',
+    visualProfile: 'sedan-stock',
     price: 318_000,
     year: 2018,
     km: 89_200,
@@ -188,6 +242,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-02',
     name: 'Ege Rüzgâr 1.2T',
     category: 'Hatchback',
+    visualProfile: 'hatch-sport',
     price: 264_000,
     year: 2020,
     km: 64_800,
@@ -202,6 +257,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-03',
     name: 'Toros Yayla 2.0',
     category: 'SUV',
+    visualProfile: 'suv-stock',
     price: 465_000,
     year: 2017,
     km: 136_000,
@@ -216,6 +272,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-04',
     name: 'Bozkır Yük 2.2D',
     category: 'Pickup',
+    visualProfile: 'pickup-open',
     price: 395_000,
     year: 2015,
     km: 168_300,
@@ -230,6 +287,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-05',
     name: 'İzmir Poyraz GT',
     category: 'Spor otomobil',
+    visualProfile: 'sport-gt',
     price: 495_000,
     year: 2021,
     km: 42_600,
@@ -244,6 +302,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-06',
     name: 'Ankara Doruk 2.0',
     category: 'Lüks otomobil',
+    visualProfile: 'sedan-luxury',
     price: 620_000,
     year: 2019,
     km: 71_500,
@@ -258,6 +317,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-07',
     name: 'Klasik Şahin 1.6',
     category: 'Klasik',
+    visualProfile: 'classic-stock',
     price: 148_000,
     year: 1994,
     km: 213_000,
@@ -272,6 +332,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-08',
     name: 'Anadolu Minivan 1.5D',
     category: 'Hafif ticari',
+    visualProfile: 'van-cargo',
     price: 289_000,
     year: 2018,
     km: 125_200,
@@ -286,6 +347,7 @@ export const MARKET_STOCK: Vehicle[] = [
     id: 'm-09',
     name: 'Kapadokya RS',
     category: 'Performans',
+    visualProfile: 'sport-track',
     price: 720_000,
     year: 2022,
     km: 28_400,
@@ -298,9 +360,88 @@ export const MARKET_STOCK: Vehicle[] = [
   },
 ];
 
+type MarketSpec = [
+  name: string,
+  category: VehicleClass,
+  price: number,
+  year: number,
+  km: number,
+  color: string,
+  condition: number,
+  fuel: number,
+  topSpeed: number,
+  acceleration: number,
+  engine: number,
+  visualProfile: VehicleVisualProfile,
+];
+
+const ADDITIONAL_MARKET_SPECS: MarketSpec[] = [
+  ['Ege Kıyı 1.0T', 'Şehir otomobili', 286_000, 2021, 52_800, '#87a99d', 92, 77, 181, 9.7, 92, 'hatch-touring'],
+  ['Marmara Pera 1.5', 'Hatchback', 344_000, 2020, 68_100, '#b25c48', 88, 69, 194, 8.8, 91, 'hatch-sport'],
+  ['Trakya Harman 1.4', 'Hatchback', 252_000, 2018, 93_700, '#d8c8a8', 81, 58, 174, 11.2, 82, 'hatch-city'],
+  ['Bursa Sedef 1.6', 'Sedan', 382_000, 2020, 61_500, '#697c85', 90, 72, 202, 8.9, 93, 'sedan-touring'],
+  ['Ankara Meridyen 2.0', 'Lüks otomobil', 735_000, 2021, 58_900, '#29383a', 89, 66, 232, 7.1, 95, 'sedan-luxury'],
+  ['İstanbul Kıyı Sport', 'Sedan', 528_000, 2022, 34_200, '#8b3b35', 95, 79, 218, 7.6, 97, 'sedan-sport'],
+  ['Konya Ufuk 1.6', 'Sedan', 306_000, 2017, 126_400, '#c5c9c3', 77, 55, 188, 10.3, 80, 'sedan-stock'],
+  ['Eskişehir Porsuk 1.8', 'Lüks otomobil', 612_000, 2019, 83_600, '#65716e', 84, 63, 219, 7.9, 89, 'sedan-touring'],
+  ['Toros Yayla X 2.2', 'SUV', 574_000, 2020, 78_300, '#64725c', 87, 71, 194, 9.6, 91, 'suv-adventure'],
+  ['Bolu Orman 1.6T', 'SUV', 498_000, 2019, 96_700, '#7d8b83', 82, 68, 187, 10.1, 86, 'suv-tour'],
+  ['Erciyes Zirve 2.4', 'SUV', 862_000, 2022, 41_900, '#d9d6ca', 94, 81, 212, 8.1, 97, 'suv-adventure'],
+  ['Fırat Kanyon 2.0', 'SUV', 439_000, 2016, 149_200, '#657078', 73, 53, 179, 11.8, 78, 'suv-stock'],
+  ['Van Gölü Gezgini 2.2D', 'Pickup', 548_000, 2019, 108_700, '#87907d', 85, 72, 183, 11.6, 89, 'pickup-offroad'],
+  ['Adana Çiftlik 2.0D', 'Pickup', 426_000, 2017, 153_300, '#b89c70', 76, 64, 172, 13.1, 80, 'pickup-work'],
+  ['Mersin Kıyı 2.3D', 'Pickup', 689_000, 2021, 72_600, '#536d71', 91, 78, 191, 10.2, 94, 'pickup-covered'],
+  ['Sakarya Yük 2.0D', 'Pickup', 372_000, 2015, 184_500, '#a2a29b', 68, 49, 166, 14.2, 72, 'pickup-open'],
+  ['Anadolu Yolcu 2.0D', 'Hafif ticari', 476_000, 2020, 94_800, '#d4d6d0', 86, 73, 176, 12.1, 88, 'van-passenger'],
+  ['İstanbul Servis 1.9D', 'Hafif ticari', 351_000, 2018, 147_600, '#d8cfbb', 78, 59, 163, 13.8, 79, 'van-cargo'],
+  ['Kaçkar Rota 2.2D', 'Hafif ticari', 624_000, 2022, 54_300, '#687a6d', 93, 82, 181, 10.9, 96, 'van-adventure'],
+  ['Marmara Tur 2.0D', 'Hafif ticari', 538_000, 2021, 81_200, '#4d6471', 89, 77, 178, 11.5, 91, 'van-passenger'],
+  ['Klasik Bozkurt 1.6', 'Klasik', 198_000, 1996, 208_400, '#7d8a70', 66, 47, 159, 13.9, 69, 'classic-stock'],
+  ['Ankara Garaj 2.0', 'Klasik', 386_000, 1992, 174_800, '#7a3934', 71, 51, 187, 10.8, 84, 'classic-restomod'],
+  ['İzmir Poyraz GTS', 'Spor otomobil', 742_000, 2022, 26_700, '#d8d9d4', 97, 86, 246, 5.7, 99, 'sport-track'],
+  ['Beyoğlu Gece GT', 'Performans', 684_000, 2021, 39_500, '#344b5d', 93, 76, 258, 5.2, 97, 'sport-gt'],
+  ['Kapadokya RS Track', 'Performans', 968_000, 2023, 18_600, '#d3d4cc', 98, 91, 276, 4.4, 99, 'sport-track'],
+  ['Marmara Hyper R', 'Performans', 1_480_000, 2023, 12_900, '#eef0ec', 99, 92, 318, 3.4, 98, 'hypercar-road'],
+  ['İstanbul Pist 037', 'Spor otomobil', 1_790_000, 2024, 6_400, '#f3f4f0', 99, 96, 336, 3.1, 98, 'hypercar-track'],
+  ['Ege Rüzgâr S 1.4', 'Hatchback', 402_000, 2022, 31_800, '#50766d', 94, 83, 201, 8.4, 96, 'hatch-sport'],
+  ['Trakya Harman Tour', 'Şehir otomobili', 314_000, 2020, 74_100, '#b8a477', 85, 66, 179, 10.4, 87, 'hatch-touring'],
+  ['Bursa Sedef Executive', 'Lüks otomobil', 826_000, 2022, 37_600, '#879394', 93, 75, 239, 6.8, 98, 'sedan-luxury'],
+  ['Ankara Pera Sport', 'Sedan', 588_000, 2021, 49_300, '#4f5358', 91, 72, 224, 7.3, 95, 'sedan-sport'],
+  ['Bolu Orman Trail', 'SUV', 636_000, 2021, 62_500, '#536756', 90, 77, 198, 8.8, 94, 'suv-adventure'],
+  ['Erciyes Zirve Touring', 'SUV', 718_000, 2022, 46_200, '#a7b0ae', 92, 79, 207, 8.6, 96, 'suv-tour'],
+  ['Fırat Kanyon Urban', 'SUV', 462_000, 2018, 111_900, '#aa6a4c', 80, 61, 184, 10.9, 83, 'suv-stock'],
+  ['Mersin Kıyı Workline', 'Pickup', 512_000, 2020, 121_400, '#e0d9c7', 84, 70, 178, 12.3, 87, 'pickup-work'],
+  ['Van Gölü Kapalı Kasa', 'Pickup', 758_000, 2022, 59_800, '#67756b', 93, 81, 194, 9.8, 96, 'pickup-covered-adventure'],
+  ['Kaçkar Yolcu 2.2D', 'Hafif ticari', 689_000, 2023, 29_700, '#e6e6df', 97, 88, 186, 10.2, 99, 'van-passenger'],
+  ['İstanbul Servis Long', 'Hafif ticari', 422_000, 2019, 132_800, '#7b8584', 81, 64, 168, 13.2, 84, 'van-cargo'],
+  ['Ankara Garaj Restomod', 'Klasik', 524_000, 1995, 139_700, '#d3d0c2', 80, 58, 204, 8.7, 91, 'classic-restomod'],
+  ['Klasik Bozkurt Heritage', 'Klasik', 248_000, 1998, 192_300, '#5d6d54', 70, 50, 164, 13.1, 75, 'classic-stock'],
+];
+
+MARKET_STOCK.push(
+  ...ADDITIONAL_MARKET_SPECS.map(([
+    name, category, price, year, km, color, condition, fuel, topSpeed, acceleration, engine, visualProfile,
+  ], index) => ({
+    id: `m-${String(index + 10).padStart(2, '0')}`,
+    name,
+    category,
+    visualProfile,
+    price,
+    year,
+    km,
+    color,
+    condition,
+    fuel,
+    topSpeed,
+    acceleration,
+    engine,
+  })),
+);
+
 export function makeNewGame(): GameSave {
   return {
     version: 1,
+    catalogRevision: CATALOG_REVISION,
     money: 500_000,
     day: 1,
     activeVehicleId: STARTER_CAR.id,
@@ -338,6 +479,7 @@ function isVehicle(value: unknown): value is Vehicle {
     typeof car.name === 'string' &&
     typeof car.category === 'string' &&
     categories.includes(car.category) &&
+    (car.visualProfile === undefined || VEHICLE_VISUAL_PROFILES.includes(car.visualProfile)) &&
     typeof car.price === 'number' &&
     Number.isFinite(car.price) &&
     car.price > 0 &&
@@ -404,6 +546,10 @@ export function normalizeVehicle(car: Vehicle): Vehicle {
   ) as Record<RepairPart, number>;
   return {
     ...car,
+    visualProfile:
+      car.visualProfile && VEHICLE_VISUAL_PROFILES.includes(car.visualProfile)
+        ? car.visualProfile
+        : DEFAULT_VISUAL_PROFILE[car.category],
     partHealth,
     repairCost:
       typeof car.repairCost === 'number' && Number.isFinite(car.repairCost)
@@ -459,15 +605,33 @@ export function validateSave(value: unknown): GameSave | null {
         price > 0,
     ),
   );
+  const catalogRevision =
+    typeof candidate.catalogRevision === 'number' && Number.isFinite(candidate.catalogRevision)
+      ? Math.max(0, Math.floor(candidate.catalogRevision))
+      : 0;
+  const ownedCars = candidate.ownedCars.map(normalizeVehicle);
+  const marketCars = candidate.marketCars.map(normalizeVehicle);
+  const knownIds = new Set([
+    ...ownedCars.map((car) => car.id),
+    ...marketCars.map((car) => car.id),
+  ]);
+  if (catalogRevision < CATALOG_REVISION) {
+    for (const car of MARKET_STOCK) {
+      if (Number(car.id.slice(2)) < 10 || knownIds.has(car.id)) continue;
+      marketCars.push(normalizeVehicle({ ...car, repairCost: 0 }));
+      knownIds.add(car.id);
+    }
+  }
   return {
     version: 1,
+    catalogRevision: CATALOG_REVISION,
     money: candidate.money,
     day: Math.floor(candidate.day),
     activeVehicleId: ids.has(candidate.activeVehicleId ?? '')
       ? candidate.activeVehicleId!
       : candidate.ownedCars[0]?.id ?? '',
-    ownedCars: candidate.ownedCars.map(normalizeVehicle),
-    marketCars: candidate.marketCars.map(normalizeVehicle),
+    ownedCars,
+    marketCars,
     listings,
     history: candidate.history.flatMap((item) =>
       item &&

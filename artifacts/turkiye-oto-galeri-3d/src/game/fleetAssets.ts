@@ -1,23 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { VehicleClass } from './types';
+import { DEFAULT_VISUAL_PROFILE } from './types';
+import type { VehicleClass, VehicleVisualProfile } from './types';
 import { loadCachedAsset } from './realismAssets';
+import { addFleetTrimKit, getDefaultFleetProfile, getFleetProfile } from './fleetProfiles';
+import type { FleetAssetId } from './fleetProfiles';
 
-export type FleetAssetId = 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport';
-
-const assetIds: Record<VehicleClass, FleetAssetId> = {
-  'Şehir otomobili': 'hatch',
-  Sedan: 'sedan',
-  Hatchback: 'hatch',
-  SUV: 'suv',
-  Pickup: 'pickup',
-  'Spor otomobil': 'sport',
-  'Lüks otomobil': 'sedan',
-  Klasik: 'classic',
-  'Hafif ticari': 'van',
-  Performans: 'sport',
-};
+export type { FleetAssetId } from './fleetProfiles';
 
 const targetLengths: Record<FleetAssetId, number> = {
   sedan: 4.55,
@@ -27,26 +17,40 @@ const targetLengths: Record<FleetAssetId, number> = {
   van: 4.75,
   classic: 4.8,
   sport: 4.5,
+  hypercar: 4.7,
+  'passenger-van': 5.05,
+  'pickup-covered': 5.15,
 };
 
 const basePrefix = import.meta.env.BASE_URL || '/';
 const basePath = basePrefix.endsWith('/') ? basePrefix : `${basePrefix}/`;
 
 export function getFleetAssetId(category: VehicleClass) {
-  return assetIds[category];
+  return getFleetProfile(DEFAULT_VISUAL_PROFILE[category]).assetId;
 }
 
 export function getFleetAssetLabel(id: FleetAssetId) {
   const labels: Record<FleetAssetId, string> = {
-    sedan: 'Innerscene sedan · sedan ve lüks sınıfları ortak kullanır',
-    hatch: 'Innerscene kompakt hatchback · şehir ve hatchback sınıfları ortak kullanır',
+    sedan: 'Innerscene dört kapılı sedan',
+    hatch: 'Innerscene beş kapılı kompakt',
     suv: 'Innerscene crossover SUV',
     pickup: 'Innerscene açık kasalı pickup',
     van: 'Innerscene yüksek tavanlı panelvan',
     classic: 'Innerscene klasik sedan',
-    sport: 'Khronos Car Concept · spor ve performans sınıfları ortak kullanır',
+    sport: 'Khronos Car Concept',
+    hypercar: 'Unity Fan 037 · CC0 konsept',
+    'passenger-van': 'Innerscene yan camlı yolcu vanı',
+    'pickup-covered': 'Innerscene tonneau kapaklı pickup',
   };
   return labels[id];
+}
+
+export function getFleetAssetIdForProfile(profile: VehicleVisualProfile) {
+  return getFleetProfile(profile).assetId;
+}
+
+export function getFleetProfileLabel(profile: VehicleVisualProfile) {
+  return `${getFleetAssetLabel(getFleetAssetIdForProfile(profile))} · ${getFleetProfile(profile).trimLabel}`;
 }
 
 export function getFleetAssetModelUrl(id: FleetAssetId) {
@@ -69,6 +73,7 @@ type FleetTemplate = {
   id: FleetAssetId;
   body: GeometryPart[];
   wheels: WheelTemplate[];
+  size: THREE.Vector3;
 };
 
 export type FleetInstance = THREE.Group & {
@@ -82,15 +87,22 @@ export type FleetInstance = THREE.Group & {
     lamp: THREE.Material | null;
     fleetAssetId: FleetAssetId;
     fleetOwnedMaterials: Set<THREE.Material>;
+    fleetOwnedGeometries: Set<THREE.BufferGeometry>;
+    visualProfile: VehicleVisualProfile;
+    trimFeatureCount: number;
     isFleetInstance: true;
   };
 };
 
-export const FLEET_ASSET_IDS: FleetAssetId[] = ['sedan', 'hatch', 'suv', 'pickup', 'van', 'classic', 'sport'];
+export const FLEET_ASSET_IDS: FleetAssetId[] = [
+  'sedan', 'hatch', 'suv', 'pickup', 'van', 'classic', 'sport',
+  'hypercar', 'passenger-van', 'pickup-covered',
+];
 
 type MeshRecord = {
   mesh: THREE.Mesh;
   name: string;
+  materialNames: string[];
   bounds: THREE.Box3;
   center: THREE.Vector3;
 };
@@ -130,13 +142,14 @@ function semanticDirection(records: MeshRecord[], bounds: THREE.Box3) {
   const rearPattern = /(tail.?lamp|tail.?light|rear.?bumper|rear.?plate|exhaust|trunk|boot|rear.?glass|rear[\s_.-]*(?:wheel|tyre|tire))/i;
   for (const record of records) {
     const coordinate = record.center[axis];
-    if (frontPattern.test(record.name)) {
-      const weight = /head.?lamp|head.?light|grille|fog.?lamp/i.test(record.name) ? 3 : 1;
+    const searchableName = `${record.name} ${record.materialNames.join(' ')}`;
+    if (frontPattern.test(searchableName)) {
+      const weight = /head.?lamp|head.?light|headlightcovers|grille|fog.?lamp/i.test(searchableName) ? 3 : 1;
       front.total += coordinate * weight;
       front.weight += weight;
     }
-    if (rearPattern.test(record.name)) {
-      const weight = /tail.?lamp|exhaust|trunk|boot/i.test(record.name) ? 3 : 1;
+    if (rearPattern.test(searchableName)) {
+      const weight = /tail.?lamp|exhaust|trunk|boot/i.test(searchableName) ? 3 : 1;
       rear.total += coordinate * weight;
       rear.weight += weight;
     }
@@ -163,9 +176,9 @@ function semanticDirection(records: MeshRecord[], bounds: THREE.Box3) {
 function materialRole(material: THREE.Material, objectName: string, id: FleetAssetId): AssetRole {
   const name = `${material.name} ${objectName}`.toLowerCase();
   const materialName = material.name.toLowerCase().trim();
-  if (/paint/.test(materialName) || (id === 'classic' && /^(blue|body blue|car blue)$/.test(materialName))) return 'paint';
+  if (/paint|body[_\s.-]*color/.test(materialName) || (id === 'classic' && /^(blue|body blue|car blue)$/.test(materialName))) return 'paint';
   if (/red.?lens|brake.?light|taillight|tail.?lamp/.test(name)) return 'brake';
-  if (/clear.?lens|head.?lamp|head.?light|projector|fog.?lamp/.test(name)) return 'headlight';
+  if (/clear.?lens|head.?lamp|head.?light|headlightcovers|projector|fog.?lamp/.test(name)) return 'headlight';
   return 'ordinary';
 }
 
@@ -250,7 +263,14 @@ function collectRecords(root: THREE.Group) {
       if (cursor === root) break;
       cursor = cursor.parent;
     }
-    records.push({ mesh: object, name: names.join(' '), bounds, center: bounds.getCenter(new THREE.Vector3()) });
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    records.push({
+      mesh: object,
+      name: names.join(' '),
+      materialNames: materials.map((material) => material.name),
+      bounds,
+      center: bounds.getCenter(new THREE.Vector3()),
+    });
   });
   return records;
 }
@@ -269,11 +289,16 @@ function collectWheelCenters(root: THREE.Group, records: MeshRecord[]) {
   for (const point of namedCenters) {
     if (!uniqueNamed.some((existing) => existing.distanceTo(point) < .12)) uniqueNamed.push(point);
   }
+  const materialTires = records
+    .filter(({ materialNames }) => materialNames.some((name) => /rubber.*tire|tire.*rubber/i.test(name)))
+    .map(({ center }) => center.clone());
   let wheelCenters = uniqueNamed.length === 4
     ? uniqueNamed
-    : records
-        .filter(({ name }) => /sculpted[\s_.-]?(tyre|tire)|(?:front|rear)[\s_.-]*(?:tyre|tire)|(?:^|[\s_.-])(?:tyre|tire)(?:$|[\s_.-])|tire(?:tread|side)/i.test(name))
-        .map(({ center }) => center.clone());
+    : materialTires.length >= 4
+      ? materialTires
+      : records
+          .filter(({ name }) => /sculpted[\s_.-]?(tyre|tire)|(?:front|rear)[\s_.-]*(?:tyre|tire)|(?:^|[\s_.-])(?:tyre|tire)(?:$|[\s_.-])|tire(?:tread|side)/i.test(name))
+          .map(({ center }) => center.clone());
   if (wheelCenters.length > 4) {
     const clusters: Array<{ center: THREE.Vector3; count: number }> = [];
     for (const point of wheelCenters) {
@@ -329,7 +354,9 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
   const sourceBounds = new THREE.Box3().makeEmpty();
   records.forEach((record) => sourceBounds.union(record.bounds));
   const sourceWheelCenters = collectWheelCenters(source, records);
-  const forward = semanticDirection(records, sourceBounds);
+  const forward = id === 'hypercar'
+    ? new THREE.Vector3(0, 0, -1)
+    : semanticDirection(records, sourceBounds);
   const targetForward = new THREE.Vector3(0, 0, -1);
   const normalizer = new THREE.Group();
   normalizer.add(source);
@@ -349,6 +376,9 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
   const tires = sourceWheelCenters
     .map((point) => point.applyMatrix4(normalizer.matrixWorld));
   const sortedTires = tires.sort((a, b) => a.z - b.z);
+  if (sortedTires.length !== 4) {
+    throw new Error(`${id} 3B modelinde dört tekerlek bağlantısı bulunamadı (${sortedTires.length}/4).`);
+  }
   const splitZ = sortedTires.length ? (sortedTires[1].z + sortedTires[2].z) * .5 : 0;
   const wheels: WheelTemplate[] = sortedTires.map((position) => ({
     position: position.clone(),
@@ -362,7 +392,7 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
     fixed: [] as Array<{ geometry: THREE.BufferGeometry; material: THREE.Material; role: AssetRole }>,
   }));
   for (const record of records) {
-    const lowerName = record.name.toLowerCase();
+    const lowerName = `${record.name} ${record.materialNames.join(' ')}`.toLowerCase();
     const isLiner = /wheelhouse|inner liner|wheel well/.test(lowerName);
     const isWheelPart = !isLiner && /(tyre|tire|wheel|rim|spoke|lug|valve|rotor|caliper|hub|center.?cap|tread|brake|disc)/.test(lowerName);
     let wheelIndex = -1;
@@ -424,7 +454,12 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
   source.traverse((object) => {
     if (object instanceof THREE.Mesh) object.geometry.dispose();
   });
-  return { id, body, wheels };
+  return {
+    id,
+    body,
+    wheels,
+    size: new THREE.Vector3(extent.x * factor, extent.y * factor, extent.z * factor),
+  };
 }
 
 function loadTemplateNow(id: FleetAssetId) {
@@ -473,11 +508,26 @@ function cloneMaterial(
   handles: { brake: THREE.Material | null; tail: THREE.Material | undefined; lamp: THREE.Material | null },
 ) {
   if (role === 'ordinary') return original;
-  const material = original.clone() as THREE.MeshStandardMaterial;
+  let material: THREE.MeshStandardMaterial;
+  if (role === 'paint') {
+    const physicalPaint = new THREE.MeshPhysicalMaterial();
+    if (original instanceof THREE.MeshPhysicalMaterial) {
+      physicalPaint.copy(original);
+    } else {
+      THREE.MeshStandardMaterial.prototype.copy.call(physicalPaint, original);
+    }
+    material = physicalPaint;
+  } else {
+    material = original.clone() as THREE.MeshStandardMaterial;
+  }
   owned.add(material);
   if (role === 'paint') {
-    if ('map' in material) material.map = null;
-    if ('color' in material) material.color.set(color);
+    material.map = null;
+    material.color.set(color);
+    const physicalPaint = material as THREE.MeshPhysicalMaterial;
+    physicalPaint.clearcoat = 0.78;
+    physicalPaint.clearcoatRoughness = 0.16;
+    material.roughness = Math.max(0.2, Math.min(0.4, material.roughness));
     material.needsUpdate = true;
     paintMaterials.add(material);
   } else if (role === 'brake') {
@@ -508,25 +558,37 @@ function addPart(parent: THREE.Object3D, part: GeometryPart, material: THREE.Mat
 export function createFleetVehicle(
   id: FleetAssetId,
   color: string,
-  options: { suspensionUpgrade?: number; tiresUpgrade?: number; brakeUpgrade?: number } = {},
+  options: {
+    suspensionUpgrade?: number;
+    tiresUpgrade?: number;
+    brakeUpgrade?: number;
+    visualProfile?: VehicleVisualProfile;
+  } = {},
 ) {
   const templatePromise = templatePromises.get(id);
   if (!templatePromise) throw new Error(`Araç modeli yüklenmedi: ${id}`);
   const instanceTemplate = templatePromise;
   return instanceTemplate.then((template) => {
+    const requestedProfile = options.visualProfile ?? getDefaultFleetProfile(id);
+    const profile = getFleetProfile(requestedProfile).assetId === id
+      ? requestedProfile
+      : getDefaultFleetProfile(id);
+    const profileData = getFleetProfile(profile);
     const vehicle = new THREE.Group() as FleetInstance;
     const body = new THREE.Group();
     const owned = new Set<THREE.Material>();
+    const ownedGeometries = new Set<THREE.BufferGeometry>();
     const paintMaterials = new Set<THREE.Material>();
     const handles = { brake: null as THREE.Material | null, tail: undefined as THREE.Material | undefined, lamp: null as THREE.Material | null };
     for (const part of template.body) {
       addPart(body, part, cloneMaterial(part.material, part.role, color, owned, paintMaterials, handles));
     }
     body.position.y = Math.max(0, options.suspensionUpgrade ?? 0) * .035;
+    const trimFeatureCount = addFleetTrimKit(body, profile, template.size, owned);
     vehicle.add(body);
     const wheels: THREE.Object3D[] = [];
     const frontHubs: THREE.Object3D[] = [];
-    const tireScale = 1 + Math.max(0, Math.min(3, options.tiresUpgrade ?? 0)) * .012;
+    const tireScale = profileData.wheelScale * (1 + Math.max(0, Math.min(3, options.tiresUpgrade ?? 0)) * .012);
     for (const wheel of template.wheels) {
       const steering = new THREE.Group();
       steering.position.copy(wheel.position);
@@ -553,6 +615,9 @@ export function createFleetVehicle(
       lamp: handles.lamp,
       fleetAssetId: id,
       fleetOwnedMaterials: owned,
+      fleetOwnedGeometries: ownedGeometries,
+      visualProfile: profile,
+      trimFeatureCount,
       isFleetInstance: true,
       brakeUpgrade: options.brakeUpgrade ?? 0,
     };
@@ -562,8 +627,11 @@ export function createFleetVehicle(
 
 export function disposeFleetVehicle(vehicle: THREE.Object3D) {
   const owned = vehicle.userData.fleetOwnedMaterials as Set<THREE.Material> | undefined;
+  const geometries = vehicle.userData.fleetOwnedGeometries as Set<THREE.BufferGeometry> | undefined;
   owned?.forEach((material) => material.dispose());
+  geometries?.forEach((geometry) => geometry.dispose());
   vehicle.userData.fleetOwnedMaterials = new Set<THREE.Material>();
+  vehicle.userData.fleetOwnedGeometries = new Set<THREE.BufferGeometry>();
   vehicle.clear();
 }
 

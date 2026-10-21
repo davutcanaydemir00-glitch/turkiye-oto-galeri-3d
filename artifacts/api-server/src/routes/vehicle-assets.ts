@@ -11,6 +11,8 @@ const sources: Record<string, { model: string; preview: string }> = Object.fromE
     pickup: "crew-cab-pickup-with-open-bed-4f02e0cc",
     van: "high-roof-cargo-panel-van-c4d5145f",
     classic: "sedan-car-42109739",
+    "passenger-van": "passenger-van-with-side-windows-474dd4a2",
+    "pickup-covered": "crew-cab-pickup-with-tonneau-cover-059c14f0",
   }).map(([id, slug]) => [id, {
     model: `https://www.innerscene.com/api/library/${slug}/download`,
     preview: `https://www.innerscene.com/api/library/${slug}/preview`,
@@ -21,6 +23,11 @@ sources.sport = {
   model: `${khronos}/glTF-Binary/CarConcept.glb`,
   preview: `${khronos}/screenshot/screenshot.jpg`,
 };
+// Original creator: Unity Fan. Keep the original model source and credit.
+sources.hypercar = {
+  model: "https://raw.githubusercontent.com/Vivekkk-1/3D-Models/12456afdb10de69cfd332c6788dc22b0028dc97d/Cars/free_concept_car_037_-_public_domain_cc0.glb",
+  preview: "https://media.sketchfab.com/models/646a3a31b0224379b6e767abc34d58dd/thumbnails/47fdb2e215734bce8c6a6aa2fc7a6031/c3170ad12c084e2b9fcafbe7d000e04a.jpeg",
+};
 
 type Asset = { bytes: Buffer; type: string; etag: string; expires: number };
 const cache = new Map<string, Asset>();
@@ -30,10 +37,18 @@ const MAX_CACHE = 64 * 1024 * 1024;
 let cachedBytes = 0;
 
 async function download(url: string, kind: "model" | "preview"): Promise<Asset> {
-  const response = await fetch(url, {
+  const request = {
     signal: AbortSignal.timeout(45_000),
     headers: { Accept: kind === "model" ? "model/gltf-binary" : "image/jpeg" },
-  });
+  };
+  let response = await fetch(url, request);
+  // Some source downloads briefly return a gateway error on a cold request.
+  // Retry once within the same deadline; never hide a missing/forbidden file.
+  if ([502, 503, 504].includes(response.status)) {
+    await response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    response = await fetch(url, request);
+  }
   if (!response.ok || !response.body) throw new Error(`Asset source returned ${response.status}`);
   const limit = (kind === "model" ? 20 : 4) * 1024 * 1024;
   if (Number(response.headers.get("content-length")) > limit) {

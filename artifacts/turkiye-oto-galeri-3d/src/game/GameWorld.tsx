@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { TextureLoader } from 'three';
-import type { Vehicle } from './types';
+import { DEFAULT_VISUAL_PROFILE } from './types';
+import type { Vehicle, VehicleVisualProfile } from './types';
 import { ASSET_CREDITS, REALISM_ASSETS, loadCachedAsset } from './realismAssets';
 import { buildVehicle, createCity, createEnvironment, createPedestrian, createSky } from './sceneKit';
 import { disposeVehicleMaterials, isSharedVehicleGeometry } from './vehicleGeometry';
@@ -12,8 +13,8 @@ import {
   createFleetVehicle,
   disposeFleetVehicle,
   FLEET_ASSET_IDS,
-  getFleetAssetId,
-  getFleetAssetLabel,
+  getFleetAssetIdForProfile,
+  getFleetProfileLabel,
   loadFleetTemplate,
   type FleetAssetId,
 } from './fleetAssets';
@@ -120,8 +121,9 @@ export default function GameWorld({
 
   const retryFleetModels = () => {
     const retryIds = new Set(fleetProgress.failed);
-    if (modelStatus === 'error') retryIds.add(getFleetAssetId(vehicle.category));
-    if (!retryIds.size) retryIds.add(getFleetAssetId(vehicle.category));
+    const selectedAsset = getFleetAssetIdForProfile(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category]);
+    if (modelStatus === 'error') retryIds.add(selectedAsset);
+    if (!retryIds.size) retryIds.add(selectedAsset);
     retryIds.forEach(clearFleetLoadError);
     setModelStatus('loading');
     setFleetRetryNonce((value) => value + 1);
@@ -146,7 +148,7 @@ export default function GameWorld({
       });
     };
     setFleetProgress({ status: 'loading', loaded: 0, total: FLEET_ASSET_IDS.length, failed: [] });
-    const selectedAssetId = getFleetAssetId(vehicle.category);
+    const selectedAssetId = getFleetAssetIdForProfile(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category]);
     const orderedAssets = [
       selectedAssetId,
       ...FLEET_ASSET_IDS.filter((id) => id !== selectedAssetId),
@@ -164,7 +166,7 @@ export default function GameWorld({
       });
     });
     return () => { mounted = false; };
-  }, [fleetRetryNonce, vehicle.category]);
+  }, [fleetRetryNonce, vehicle.category, vehicle.visualProfile]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -331,10 +333,17 @@ export default function GameWorld({
           clamp(size.y * 1.35, 2.6, 3.2),
           clamp(size.z * 1.55, 6.8, 8),
         );
-        const cockpitForwardRatio = vehicle.category === 'Hafif ticari' ? 0.32 : 0.13;
+        const isHypercarHoodView = getFleetAssetIdForProfile(
+          vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category],
+        ) === 'hypercar';
+        const cockpitForwardRatio = isHypercarHoodView
+          ? 0.27
+          : vehicle.category === 'Hafif ticari' ? 0.32 : 0.13;
         interiorOffset.set(
           0,
-          clamp(size.y * 0.62, 0.82, 1.7),
+          isHypercarHoodView
+            ? clamp(size.y * 0.95, 0.95, 1.15)
+            : clamp(size.y * 0.62, 0.82, 1.7),
           -size.z * cockpitForwardRatio,
         );
         camera.position.copy(player.position).add(
@@ -358,13 +367,16 @@ export default function GameWorld({
       color: string,
       upgrades: { tiresUpgrade?: number; brakesUpgrade?: number; suspensionUpgrade?: number },
       isPlayer = false,
+      visualProfile?: VehicleVisualProfile,
     ) => {
-      const assetId = getFleetAssetId(category);
+      const resolvedProfile = visualProfile ?? DEFAULT_VISUAL_PROFILE[category];
+      const assetId = getFleetAssetIdForProfile(resolvedProfile);
       void loadFleetTemplate(assetId)
         .then(() => createFleetVehicle(assetId, color, {
           tiresUpgrade: upgrades.tiresUpgrade,
           brakeUpgrade: upgrades.brakesUpgrade,
           suspensionUpgrade: upgrades.suspensionUpgrade,
+          visualProfile: resolvedProfile,
         }))
         .then((instance) => installFleetModel(container, instance, isPlayer))
         .catch((error: unknown) => {
@@ -376,7 +388,14 @@ export default function GameWorld({
           if (isPlayer) setModelStatus('error');
         });
     };
-    scheduleFleetModel(player, vehicle.category, colorRef.current, vehicle, true);
+    scheduleFleetModel(
+      player,
+      vehicle.category,
+      colorRef.current,
+      vehicle,
+      true,
+      vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category],
+    );
     const cachedTexture = async (url: string, colorSpace: THREE.ColorSpace) => {
       const cached = await loadCachedAsset(url, assetAbort.signal);
       try {
@@ -470,8 +489,8 @@ export default function GameWorld({
       return container;
     };
     const showroom = [
-      { color: '#2f6676', x: -19.5, z: -9.5, cat: 'SUV' as const },
-      { color: '#d9a93c', x: -12, z: -10, cat: 'Spor otomobil' as const },
+      { color: '#2f6676', x: -19.5, z: -9.5, cat: 'SUV' as const, profile: 'suv-adventure' as const },
+      { color: '#e8ecea', x: -12, z: -10, cat: 'Spor otomobil' as const, profile: 'hypercar-track' as const },
     ];
     for (const s of showroom) {
       const display = makeVehicleContainer(s.cat, s.color, 1);
@@ -482,7 +501,7 @@ export default function GameWorld({
       const displayObstacle = new THREE.Box3().setFromObject(display);
       obstacles.push(displayObstacle);
       parkedColliderMap.set(display, displayObstacle);
-      scheduleFleetModel(display, s.cat, s.color, {});
+      scheduleFleetModel(display, s.cat, s.color, {}, false, s.profile);
     }
     const parkedColors = ['#8a8e90', '#7a2e2a', '#d8d3c6', '#2f4254', '#a58a60', '#51604f'];
     const parkedCats = ['Sedan', 'Hatchback', 'SUV', 'Sedan', 'Hatchback', 'Pickup'] as const;
@@ -836,6 +855,7 @@ export default function GameWorld({
     vehicle.color,
     vehicle.id,
     vehicle.category,
+    vehicle.visualProfile,
     vehicle.tiresUpgrade,
     vehicle.brakesUpgrade,
     vehicle.suspensionUpgrade,
@@ -1104,19 +1124,19 @@ export default function GameWorld({
         <div className={`hd-model-status hd-model-${modelStatus === 'error' || fleetProgress.status === 'error' ? 'error' : 'loading'}`} role="status" aria-live="polite">
           <span className="hd-model-status-light" />
           {modelStatus === 'loading' ? (
-            <span>{getFleetAssetLabel(getFleetAssetId(vehicle.category))} yükleniyor · geçici araç gövdesi gösteriliyor</span>
+            <span>{getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} yükleniyor · geçici araç gövdesi gösteriliyor</span>
           ) : modelStatus === 'error' ? (
-            <span>{getFleetAssetLabel(getFleetAssetId(vehicle.category))} alınamadı · geçici gövde gösteriliyor</span>
+            <span>{getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} alınamadı · geçici gövde gösteriliyor</span>
           ) : modelStatus === 'procedural' ? (
             <span>{graphicsLost ? '3D grafik oturumu kesildi · sürüş duraklatıldı' : 'WebGL yok · geçici sürüş görünümü kullanılıyor'}</span>
           ) : (
             null
           )}
           {fleetProgress.status === 'loading' && (
-            <span className="fleet-load-meta">{fleetProgress.loaded}/{fleetProgress.total} araç modeli hazırlanıyor</span>
+            <span className="fleet-load-meta">{fleetProgress.loaded}/{fleetProgress.total} temel 3D gövde hazırlanıyor</span>
           )}
           {fleetProgress.status === 'error' && (
-            <span className="fleet-load-meta">{fleetProgress.loaded}/{fleetProgress.total} model hazır · {fleetProgress.failed.length} yükleme hatası</span>
+            <span className="fleet-load-meta">{fleetProgress.loaded}/{fleetProgress.total} temel gövde hazır · {fleetProgress.failed.length} yükleme hatası</span>
           )}
           {(modelStatus === 'error' || fleetProgress.status === 'error') && (
             <button type="button" onClick={retryFleetModels} data-testid={modelStatus === 'error' ? 'button-retry-model' : 'button-retry-fleet-model'}>
@@ -1139,7 +1159,11 @@ export default function GameWorld({
         {!webGlFailed && (
           <>
             <button type="button" onClick={() => cameraControlRef.current()} aria-label="Kamera görünümünü değiştir" title="Kamera · C" data-testid="button-camera-mode">
-              {cameraMode === 'follow' ? 'KOKPİT' : 'TAKİP'}
+              {cameraMode === 'follow'
+                ? getFleetAssetIdForProfile(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category]) === 'hypercar'
+                  ? 'KAPUT'
+                  : 'KOKPİT'
+                : 'TAKİP'}
             </button>
             <button
               type="button"
@@ -1213,7 +1237,7 @@ export default function GameWorld({
       </div>
       <div className="world-car-tag">
         <span className="car-tag-dot" style={{ backgroundColor: vehicle.color }} />
-        <span><strong>{vehicle.name}</strong><small>{modelStatus === 'ready' ? `${getFleetAssetLabel(getFleetAssetId(vehicle.category))} · performans: seçili araç` : `${vehicle.category} geçici gövde · performans: seçili araç`}</small></span>
+        <span><strong>{vehicle.name}</strong><small>{modelStatus === 'ready' ? `${getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} · performans: seçili araç` : `${vehicle.category} geçici gövde · performans: seçili araç`}</small></span>
       </div>
       <div className="touch-controls" aria-label="Dokunmatik sürüş kontrolleri">
         <div className="touch-steering">
@@ -1295,7 +1319,7 @@ export default function GameWorld({
               </article>
             ))}
             <a className="asset-credit-file-link" href={`${import.meta.env.BASE_URL}asset-credits.txt`} target="_blank" rel="noreferrer">Tam atıf dosyasını aç</a>
-            <small className="asset-concept-note">Sınıflar yedi lisanslı kaynak model üzerinden eşlenir; bazı sınıflar aynı gövdeyi paylaşır. Oyun performans değerleri seçili galeri aracına aittir.</small>
+            <small className="asset-concept-note">50 model ve donanım seçeneği, 10 lisanslı temel 3D gövdeyle sunulur. Bazı seçenekler gövdeyi fiziksel trim geometrileriyle paylaşır; performans değerleri seçili galeri aracına aittir.</small>
           </section>
         </div>
       )}

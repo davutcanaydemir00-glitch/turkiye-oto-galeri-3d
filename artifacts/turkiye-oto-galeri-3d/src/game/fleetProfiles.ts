@@ -1,0 +1,200 @@
+import * as THREE from 'three';
+import type { VehicleVisualProfile } from './types';
+
+export type FleetAssetId = 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered';
+type TrimKit = 'stock' | 'street' | 'touring' | 'offroad' | 'work' | 'covered' | 'chrome' | 'restomod' | 'track' | 'passenger';
+
+type FleetProfile = {
+  assetId: FleetAssetId;
+  trimLabel: string;
+  kit: TrimKit;
+  wheelScale: number;
+};
+
+const profiles: Record<VehicleVisualProfile, FleetProfile> = {
+  'hatch-city': { assetId: 'hatch', trimLabel: 'Şehir paketi', kit: 'stock', wheelScale: 1 },
+  'hatch-sport': { assetId: 'hatch', trimLabel: 'S Sport · etek ve ön lip', kit: 'street', wheelScale: 1.025 },
+  'hatch-touring': { assetId: 'hatch', trimLabel: 'Touring · tavan taşıyıcı', kit: 'touring', wheelScale: 1.015 },
+  'sedan-stock': { assetId: 'sedan', trimLabel: 'Denge paketi', kit: 'stock', wheelScale: 1 },
+  'sedan-luxury': { assetId: 'sedan', trimLabel: 'Executive · krom detay', kit: 'chrome', wheelScale: 1 },
+  'sedan-sport': { assetId: 'sedan', trimLabel: 'S Sport · etek ve ön lip', kit: 'street', wheelScale: 1.025 },
+  'sedan-touring': { assetId: 'sedan', trimLabel: 'Touring · tavan taşıyıcı', kit: 'touring', wheelScale: 1.01 },
+  'suv-stock': { assetId: 'suv', trimLabel: 'Şehir paketi', kit: 'stock', wheelScale: 1 },
+  'suv-adventure': { assetId: 'suv', trimLabel: 'Adventure · koruma ve yükseltilmiş lastik', kit: 'offroad', wheelScale: 1.045 },
+  'suv-tour': { assetId: 'suv', trimLabel: 'Touring · tavan taşıyıcı ve krom', kit: 'touring', wheelScale: 1.015 },
+  'pickup-open': { assetId: 'pickup', trimLabel: 'Açık kasa · fabrika çıkışı', kit: 'stock', wheelScale: 1 },
+  'pickup-work': { assetId: 'pickup', trimLabel: 'Workline · yan basamak ve kasa rayı', kit: 'work', wheelScale: 1.02 },
+  'pickup-offroad': { assetId: 'pickup', trimLabel: 'Off-road · koruma ve arazi lastiği', kit: 'offroad', wheelScale: 1.055 },
+  'pickup-covered': { assetId: 'pickup-covered', trimLabel: 'Tonneau · kapalı kasa', kit: 'covered', wheelScale: 1.015 },
+  'pickup-covered-adventure': { assetId: 'pickup-covered', trimLabel: 'Tonneau Adventure · arazi koruması', kit: 'offroad', wheelScale: 1.045 },
+  'van-cargo': { assetId: 'van', trimLabel: 'Cargo · kapalı yük bölümü', kit: 'stock', wheelScale: 1 },
+  'van-passenger': { assetId: 'passenger-van', trimLabel: 'Yolcu · yan camlı gövde', kit: 'passenger', wheelScale: 1 },
+  'van-adventure': { assetId: 'passenger-van', trimLabel: 'Touring · tavan taşıyıcı', kit: 'touring', wheelScale: 1.025 },
+  'classic-stock': { assetId: 'classic', trimLabel: 'Orijinal klasik', kit: 'stock', wheelScale: 1 },
+  'classic-restomod': { assetId: 'classic', trimLabel: 'Restomod · krom ve alçak lip', kit: 'restomod', wheelScale: 1.035 },
+  'sport-gt': { assetId: 'sport', trimLabel: 'Grand Tour · alçak etek', kit: 'street', wheelScale: 1.01 },
+  'sport-track': { assetId: 'sport', trimLabel: 'Track · splitter ve arka kanat', kit: 'track', wheelScale: 1.035 },
+  'hypercar-road': { assetId: 'hypercar', trimLabel: '037 Road · parlak gövde', kit: 'street', wheelScale: 1 },
+  'hypercar-track': { assetId: 'hypercar', trimLabel: '037 Circuit · splitter ve kanat', kit: 'track', wheelScale: 1.025 },
+};
+const trimGeometryCache = new Map<string, THREE.BoxGeometry>();
+
+export function getFleetProfile(profile: VehicleVisualProfile): FleetProfile {
+  return profiles[profile];
+}
+
+const defaultProfileByAsset: Record<FleetAssetId, VehicleVisualProfile> = {
+  sedan: 'sedan-stock',
+  hatch: 'hatch-city',
+  suv: 'suv-stock',
+  pickup: 'pickup-open',
+  van: 'van-cargo',
+  classic: 'classic-stock',
+  sport: 'sport-gt',
+  hypercar: 'hypercar-road',
+  'passenger-van': 'van-passenger',
+  'pickup-covered': 'pickup-covered',
+};
+
+export function getDefaultFleetProfile(assetId: FleetAssetId) {
+  return defaultProfileByAsset[assetId];
+}
+
+export function getFleetProfileLabel(profile: VehicleVisualProfile) {
+  const entry = profiles[profile];
+  const baseLabels: Record<FleetAssetId, string> = {
+    sedan: 'Innerscene dört kapılı sedan',
+    hatch: 'Innerscene beş kapılı kompakt',
+    suv: 'Innerscene crossover SUV',
+    pickup: 'Innerscene açık kasalı pickup',
+    van: 'Innerscene yüksek tavanlı panelvan',
+    classic: 'Innerscene klasik sedan',
+    sport: 'Khronos Car Concept',
+    hypercar: 'Unity Fan 037 · CC0 konsept',
+    'passenger-van': 'Innerscene yan camlı yolcu vanı',
+    'pickup-covered': 'Innerscene tonneau kapaklı pickup',
+  };
+  return `${baseLabels[entry.assetId]} · ${entry.trimLabel}`;
+}
+
+function addBox(
+  parent: THREE.Group,
+  geometry: THREE.BoxGeometry,
+  material: THREE.Material,
+  position: THREE.Vector3,
+  ownedMaterials: Set<THREE.Material>,
+) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.copy(position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData.fleetSharedGeometry = true;
+  ownedMaterials.add(material);
+  parent.add(mesh);
+  return mesh;
+}
+
+export function addFleetTrimKit(
+  body: THREE.Group,
+  profile: VehicleVisualProfile,
+  size: THREE.Vector3,
+  ownedMaterials: Set<THREE.Material>,
+) {
+  const kit = profiles[profile].kit;
+  const width = size.x;
+  const length = size.z;
+  const height = size.y;
+  const dark = new THREE.MeshStandardMaterial({ color: '#202729', roughness: 0.48, metalness: 0.28 });
+  const chrome = new THREE.MeshStandardMaterial({ color: '#aeb7b4', roughness: 0.24, metalness: 0.82 });
+  let features = 0;
+  const box = (
+    material: THREE.Material,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+  ) => {
+    const geometryKey = `${profile}|${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}`;
+    let geometry = trimGeometryCache.get(geometryKey);
+    if (!geometry) {
+      geometry = new THREE.BoxGeometry(w, h, d);
+      trimGeometryCache.set(geometryKey, geometry);
+    }
+    addBox(body, geometry, material, new THREE.Vector3(x, y, z), ownedMaterials);
+    features++;
+  };
+  const sportSkirts = () => {
+    box(dark, width * 0.86, 0.045, 0.24, 0, 0.235, -length * 0.49);
+    box(dark, 0.085, 0.075, length * 0.38, -width * 0.475, 0.32, 0);
+    box(dark, 0.085, 0.075, length * 0.38, width * 0.475, 0.32, 0);
+  };
+  const roofRack = () => {
+    const railY = height + 0.045;
+    box(chrome, 0.035, 0.055, length * 0.48, -width * 0.32, railY, 0);
+    box(chrome, 0.035, 0.055, length * 0.48, width * 0.32, railY, 0);
+    for (const z of [-length * 0.28, 0, length * 0.28]) {
+      box(dark, width * 0.67, 0.035, 0.06, 0, railY + 0.035, z);
+    }
+  };
+  const offroad = () => {
+    box(dark, width * 0.78, 0.13, 0.16, 0, 0.35, -length * 0.49);
+    box(dark, 0.13, 0.12, length * 0.46, -width * 0.51, 0.43, 0);
+    box(dark, 0.13, 0.12, length * 0.46, width * 0.51, 0.43, 0);
+    roofRack();
+  };
+  switch (kit) {
+    case 'street':
+      sportSkirts();
+      box(dark, width * 0.7, 0.035, 0.09, 0, 0.29, length * 0.49);
+      break;
+    case 'touring':
+      roofRack();
+      box(chrome, 0.025, 0.025, length * 0.38, -width * 0.485, 0.43, 0);
+      box(chrome, 0.025, 0.025, length * 0.38, width * 0.485, 0.43, 0);
+      break;
+    case 'offroad':
+      offroad();
+      break;
+    case 'work':
+      box(dark, 0.12, 0.11, length * 0.42, -width * 0.51, 0.37, 0);
+      box(dark, 0.12, 0.11, length * 0.42, width * 0.51, 0.37, 0);
+      box(chrome, width * 0.55, 0.045, 0.05, 0, height * 0.53, length * 0.13);
+      break;
+    case 'covered':
+      box(dark, 0.12, 0.075, length * 0.34, -width * 0.5, 0.34, 0);
+      box(dark, 0.12, 0.075, length * 0.34, width * 0.5, 0.34, 0);
+      break;
+    case 'passenger':
+      break;
+    case 'chrome':
+      box(chrome, width * 0.54, 0.035, 0.035, 0, 0.48, -length * 0.49);
+      box(chrome, 0.022, 0.022, length * 0.44, -width * 0.49, 0.43, 0);
+      box(chrome, 0.022, 0.022, length * 0.44, width * 0.49, 0.43, 0);
+      break;
+    case 'restomod':
+      sportSkirts();
+      box(chrome, width * 0.54, 0.035, 0.035, 0, 0.48, -length * 0.49);
+      box(dark, width * 0.58, 0.045, 0.11, 0, 0.29, length * 0.49);
+      break;
+    case 'track': {
+      sportSkirts();
+      box(dark, width * 0.88, 0.055, 0.34, 0, 0.22, -length * 0.51);
+      box(dark, 0.07, 0.22, 0.08, -width * 0.28, height * 0.68, length * 0.49);
+      box(dark, 0.07, 0.22, 0.08, width * 0.28, height * 0.68, length * 0.49);
+      box(dark, width * 0.68, 0.065, 0.19, 0, height * 0.82, length * 0.49);
+      break;
+    }
+    default:
+      break;
+  }
+  if (features === 0) {
+    dark.dispose();
+    chrome.dispose();
+  } else {
+    if (!Array.from(ownedMaterials).includes(dark)) dark.dispose();
+    if (!Array.from(ownedMaterials).includes(chrome)) chrome.dispose();
+  }
+  return features;
+}

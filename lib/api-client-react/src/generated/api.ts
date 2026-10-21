@@ -47,7 +47,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getGetVehicleAssetUrl = (assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport',
+export const getGetVehicleAssetUrl = (assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered',
     kind: 'model' | 'preview',) => {
 
 
@@ -60,7 +60,7 @@ export const getGetVehicleAssetUrl = (assetId: 'sedan' | 'hatch' | 'suv' | 'pick
  * Fixed allowlist of public CC0 and CC BY sources. No user-supplied upstream URLs are accepted.
  * @summary Download a licensed fleet model or its source preview
  */
-export const getVehicleAsset = async (assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport',
+export const getVehicleAsset = async (assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered',
     kind: 'model' | 'preview', options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
 
   return customFetch<Blob>(getGetVehicleAssetUrl(assetId,kind),
@@ -76,7 +76,7 @@ export const getVehicleAsset = async (assetId: 'sedan' | 'hatch' | 'suv' | 'pick
 
 
 
-export const getGetVehicleAssetQueryKey = (assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport',
+export const getGetVehicleAssetQueryKey = (assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered',
     kind: 'model' | 'preview',) => {
     return [
     `/api/vehicle-assets/${assetId}/${kind}`
@@ -84,7 +84,7 @@ export const getGetVehicleAssetQueryKey = (assetId: 'sedan' | 'hatch' | 'suv' | 
     }
 
 
-export const getGetVehicleAssetQueryOptions = <TData = Awaited<ReturnType<typeof getVehicleAsset>>, TError = ErrorType<void | VehicleAssetError>>(assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport',
+export const getGetVehicleAssetQueryOptions = <TData = Awaited<ReturnType<typeof getVehicleAsset>>, TError = ErrorType<void | VehicleAssetError>>(assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered',
     kind: 'model' | 'preview', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getVehicleAsset>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
@@ -112,7 +112,7 @@ export type GetVehicleAssetQueryError = ErrorType<void | VehicleAssetError>
  */
 
 export function useGetVehicleAsset<TData = Awaited<ReturnType<typeof getVehicleAsset>>, TError = ErrorType<void | VehicleAssetError>>(
- assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport',
+ assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered',
     kind: 'model' | 'preview', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getVehicleAsset>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {

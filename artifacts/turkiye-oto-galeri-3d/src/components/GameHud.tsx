@@ -35,6 +35,7 @@ import {
   formatLira,
   getDailyLedger,
   getVehicleValue,
+  DEFAULT_VISUAL_PROFILE,
   GALLERY_EXPANSION_COST,
   REPAIR_PARTS,
   STAFF_HIRE_COST,
@@ -47,9 +48,12 @@ import type {
   SaleRecord,
   StaffRole,
   UpgradeKind,
+  VehicleClass,
+  VehicleVisualProfile,
 } from '@/game/types';
 import './game-hud.css';
 import VehiclePreview from './VehiclePreview';
+import { getFleetProfileLabel } from '@/game/fleetAssets';
 
 type Screen =
   | 'menu'
@@ -68,6 +72,7 @@ type Vehicle = {
   id: string;
   name: string;
   category: string;
+  visualProfile?: VehicleVisualProfile;
   price: number;
   year: number;
   km: number;
@@ -209,7 +214,7 @@ function VehicleCard({
       <div className="vehicle-card-art">
         <div className="vehicle-art-grid" />
         <span className="vehicle-category">{vehicle.category}</span>
-        <VehiclePreview category={vehicle.category} color={vehicle.color} label={vehicle.name} id={vehicle.id} />
+        <VehiclePreview category={vehicle.category} visualProfile={vehicle.visualProfile} color={vehicle.color} label={vehicle.name} id={vehicle.id} />
         <div className="vehicle-color-chip" style={{ backgroundColor: vehicle.color }} />
       </div>
       <div className="vehicle-card-body">
@@ -221,6 +226,7 @@ function VehicleCard({
           <span><Gauge size={14} /> {moneyText(vehicle.km)} km</span>
           <span><Fuel size={14} /> %{vehicle.fuel}</span>
         </div>
+        <div className="vehicle-profile-label">{getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category as VehicleClass])}</div>
         {children}
         <div className="vehicle-card-footer">
           <div><small>İstenen fiyat</small><strong>{moneyText(vehicle.price)} <em>₺</em></strong></div>
@@ -279,6 +285,7 @@ export default function GameHud({
   const [sellPrices, setSellPrices] = useState<Record<string, string>>({});
   const [selectedColor, setSelectedColor] = useState(paintOptions[0].value);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | VehicleClass>('all');
   const [negotiatingCarId, setNegotiatingCarId] = useState('');
   const [offerValue, setOfferValue] = useState('');
   const [offerResult, setOfferResult] = useState<NegotiationResult | null>(null);
@@ -286,8 +293,10 @@ export default function GameHud({
   const negotiatingCar = marketCars.find((car) => car.id === negotiatingCarId);
   const title = screenTitles[screen];
   const filteredCars = useMemo(
-    () => marketCars.filter((car) => car.name.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR'))),
-    [marketCars, search],
+    () => marketCars.filter((car) =>
+      car.name.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR')) &&
+      (categoryFilter === 'all' || car.category === categoryFilter)),
+    [marketCars, search, categoryFilter],
   );
   const totalWorth = ownedCars.reduce((sum, car) => sum + getVehicleValue(car), 0);
   const dailyLedger = getDailyLedger(galleryLevel, employees);
@@ -399,8 +408,16 @@ export default function GameHud({
           {screen === 'market' && (
             <section className="market-layout">
               <div className="market-toolbar">
-                <div className="section-intro"><span className="section-kicker">BUGÜNÜN İLANLARI</span><h2>Doğru araç, doğru başlangıç.</h2><p>{filteredCars.length} araç listeleniyor</p></div>
-                <label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Marka veya model ara" data-testid="input-market-search" /><span>/</span></label>
+                <div className="section-intro"><span className="section-kicker">BUGÜNÜN İLANLARI</span><h2>Doğru araç, doğru başlangıç.</h2><p>{filteredCars.length} ilan listeleniyor</p><small className="catalogue-scale-note">50 model / versiyon · 10 temel 3D gövde</small></div>
+                <div className="market-search-controls">
+                  <label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Marka veya model ara" data-testid="input-market-search" /><span>/</span></label>
+                  <label className="select-label market-class-filter">SINIF
+                    <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as 'all' | VehicleClass)} data-testid="select-market-category">
+                      <option value="all">Tüm sınıflar</option>
+                      <option>Şehir otomobili</option><option>Sedan</option><option>Hatchback</option><option>SUV</option><option>Pickup</option><option>Spor otomobil</option><option>Lüks otomobil</option><option>Klasik</option><option>Hafif ticari</option><option>Performans</option>
+                    </select>
+                  </label>
+                </div>
               </div>
               <div className="market-content">
                 <div className="vehicle-grid">
@@ -504,7 +521,7 @@ export default function GameHud({
               <div className="service-main">
                 <div className="service-status-card">
                   <div className="service-car-icon">
-                    <VehiclePreview category={selectedCar?.category ?? 'Sedan'} color={selectedCar?.color ?? '#648479'} label={selectedCar?.name ?? vehicleName} id={`service-${selectedCar?.id ?? 'active'}`} />
+                    <VehiclePreview category={selectedCar?.category ?? 'Sedan'} visualProfile={selectedCar?.visualProfile} color={selectedCar?.color ?? '#648479'} label={selectedCar?.name ?? vehicleName} id={`service-${selectedCar?.id ?? 'active'}`} />
                   </div>
                   <div className="service-car-info"><span className="section-kicker">AKTİF ARAÇ</span><h2>{vehicleName}</h2><span>Güvenli sürüş için aracını hazır tut.</span></div>
                   <div className="service-state"><span className="live-dot" /> SERVİSE HAZIR</div>
@@ -575,7 +592,7 @@ export default function GameHud({
                 <div className="preview-topline"><span className="section-kicker">BOYA ATÖLYESİ</span><span><Sparkles size={14} /> KENDİ TARZIN</span></div>
                 <div className="preview-vehicle" style={{ '--paint-color': selectedColor } as CSSProperties}>
                   <div className="preview-car-glow" />
-                  <VehiclePreview category={selectedCar?.category ?? 'Sedan'} color={selectedColor} label={selectedCar?.name ?? vehicleName} id={`customize-${selectedCar?.id ?? 'active'}-${selectedColor.slice(1)}`} />
+                  <VehiclePreview category={selectedCar?.category ?? 'Sedan'} visualProfile={selectedCar?.visualProfile} color={selectedColor} label={selectedCar?.name ?? vehicleName} id={`customize-${selectedCar?.id ?? 'active'}-${selectedColor.slice(1)}`} />
                   <span>{selectedCar?.name ?? vehicleName}</span>
                 </div>
                 <div className="preview-foot"><span>RENK ÖNİZLEMESİ</span><span className="selected-color-name">{paintOptions.find((color) => color.value === selectedColor)?.name}</span></div>

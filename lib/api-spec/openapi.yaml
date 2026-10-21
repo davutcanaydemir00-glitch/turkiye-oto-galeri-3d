@@ -25,7 +25,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [sedan, hatch, suv, pickup, van, classic, sport]
+            enum: [sedan, hatch, suv, pickup, van, classic, sport, hypercar, passenger-van, pickup-covered]
         - in: path
           name: kind
           required: true
