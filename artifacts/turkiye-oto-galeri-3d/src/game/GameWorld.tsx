@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { Vehicle, VehicleClass } from './types';
+import type { Vehicle } from './types';
 
 type GameWorldProps = {
   vehicle: Vehicle;
@@ -16,285 +16,8 @@ type TouchControl = 'left' | 'right' | 'throttle' | 'brake';
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-function makeBox(
-  parent: THREE.Group | THREE.Scene,
-  size: [number, number, number],
-  color: THREE.ColorRepresentation | THREE.Material,
-  position: [number, number, number],
-  materialOptions: THREE.MeshStandardMaterialParameters = {},
-) {
-  const material =
-    color instanceof THREE.Material
-      ? color
-      : new THREE.MeshStandardMaterial({ color, ...materialOptions });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
-  mesh.position.set(...position);
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
+import { buildVehicle, createCity, createEnvironment, createPedestrian, createSky } from './sceneKit';
 
-function buildVehicle(
-  color: string,
-  scale = 1,
-  tireUpgrade = 0,
-  category?: VehicleClass,
-  brakeUpgrade = 0,
-  engineUpgrade = 0,
-  suspensionUpgrade = 0,
-) {
-  const car = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({
-    color,
-    metalness: 0.4,
-    roughness: 0.34,
-  });
-  const dark = new THREE.MeshStandardMaterial({
-    color: '#171b1c',
-    roughness: 0.64,
-  });
-  const glass = new THREE.MeshStandardMaterial({
-    color: '#243c45',
-    metalness: 0.24,
-    roughness: 0.23,
-  });
-  const chrome = new THREE.MeshStandardMaterial({
-    color: '#abb3af',
-    metalness: 0.82,
-    roughness: 0.25,
-  });
-  const lamp = new THREE.MeshStandardMaterial({
-    color: '#fff0c6',
-    emissive: '#ad8044',
-    emissiveIntensity: 0.3,
-  });
-
-  makeBox(car, [1.78, 0.48, 3.8], paint, [0, 0.69, 0]);
-  makeBox(car, [1.58, 0.16, 1.16], paint, [0, 1.02, -0.83]);
-  makeBox(car, [1.49, 0.13, 1.12], paint, [0, 1.02, 0.78]);
-  makeBox(car, [1.39, 0.58, 1.9], paint, [0, 1.16, 0.03]);
-  makeBox(car, [1.28, 0.45, 1.7], glass, [0, 1.19, 0.03]);
-  makeBox(car, [1.18, 0.045, 3.42], dark, [0, 0.43, 0]);
-  makeBox(car, [1.73, 0.19, 0.14], dark, [0, 0.68, -1.91]);
-  makeBox(car, [1.73, 0.18, 0.14], dark, [0, 0.66, 1.91]);
-  makeBox(car, [0.55, 0.2, 0.07], lamp, [0, 0.76, -1.99]);
-  makeBox(car, [0.48, 0.18, 0.07], '#df4438', [0, 0.76, 1.99], {
-    color: '#df4438',
-    emissive: '#6c170d',
-  });
-  makeBox(car, [0.04, 0.045, 0.26], chrome, [0, 0.58, -1.98]);
-  makeBox(car, [1.75, 0.055, 0.05], chrome, [0, 0.71, -1.99]);
-  if (category === 'Pickup') {
-    makeBox(car, [1.38, 0.28, 0.9], paint, [0, 0.98, 1.22]);
-  }
-  if (category === 'SUV') {
-    makeBox(car, [1.64, 0.07, 1.4], dark, [0, 1.58, 0.02]);
-  }
-  if (engineUpgrade > 0) {
-    makeBox(car, [0.12, 0.09, 0.18], chrome, [-0.36, 0.39, 2.01]);
-    if (engineUpgrade > 1) {
-      makeBox(car, [0.12, 0.09, 0.18], chrome, [0.36, 0.39, 2.01]);
-    }
-  }
-
-  const wheels: THREE.Mesh[] = [];
-  for (const x of [-0.9, 0.9]) {
-    for (const z of [-1.2, 1.2]) {
-      const wheel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.39, 0.39, 0.22, 16),
-        dark,
-      );
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(x, 0.39, z);
-      wheel.castShadow = false;
-      car.add(wheel);
-      const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.16, 0.16, 0.235, 12),
-        chrome,
-      );
-      hub.rotation.z = Math.PI / 2;
-      hub.position.set(x + Math.sign(x) * 0.02, 0.39, z);
-      const scaleBoost = 1 + Math.min(tireUpgrade, 3) * 0.055;
-      wheel.scale.setScalar(scaleBoost);
-      hub.scale.setScalar(scaleBoost);
-      car.add(hub);
-      wheels.push(wheel);
-      if (brakeUpgrade > 0) {
-        makeBox(
-          car,
-          [0.08, 0.3, 0.18],
-          brakeUpgrade > 1 ? '#d7a74e' : '#c65b45',
-          [x + Math.sign(x) * 0.1, 0.42, z - 0.04],
-        );
-      }
-    }
-  }
-
-  const classScale =
-    category === 'SUV'
-      ? [1.06, 1.18, 1.02]
-      : category === 'Pickup'
-        ? [1.04, 1.12, 1.13]
-        : category === 'Spor otomobil' || category === 'Performans'
-          ? [1.05, 0.88, 1.04]
-          : [1, 1, 1];
-  car.scale.set(
-    scale * classScale[0],
-    scale * classScale[1],
-    scale * classScale[2],
-  );
-  car.position.y = suspensionUpgrade * 0.055;
-  car.userData.wheels = wheels;
-  return car;
-}
-
-function addRoadMarkings(scene: THREE.Scene, road: number, axis: 'x' | 'z') {
-  const count = 9;
-  for (let i = -count; i <= count; i++) {
-    const position = i * 12;
-    const size: [number, number, number] =
-      axis === 'x' ? [4.3, 0.012, 0.15] : [0.15, 0.012, 4.3];
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(...size),
-      new THREE.MeshBasicMaterial({ color: '#c8c2a9' }),
-    );
-    mesh.position.set(
-      axis === 'x' ? position : road,
-      0.035,
-      axis === 'x' ? road : position,
-    );
-    scene.add(mesh);
-  }
-}
-
-function createCity(scene: THREE.Scene) {
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(240, 240),
-    new THREE.MeshStandardMaterial({ color: '#768172', roughness: 1 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.08;
-  ground.receiveShadow = true;
-  scene.add(ground);
-
-  const asphalt = new THREE.MeshStandardMaterial({
-    color: '#343a3a',
-    roughness: 0.96,
-  });
-  for (const lane of [-60, -30, 0, 30, 60]) {
-    makeBox(scene, [240, 0.16, 10], asphalt, [0, 0, lane]);
-    makeBox(scene, [10, 0.16, 240], asphalt, [lane, 0, 0]);
-  }
-
-  for (const road of [-60, -30, 0, 30, 60]) {
-    addRoadMarkings(scene, road, 'x');
-    addRoadMarkings(scene, road, 'z');
-  }
-
-  const buildingColors = ['#b8a58e', '#c7c1ad', '#87928a', '#d1b998', '#9b9990'];
-  const obstacles: THREE.Box3[] = [];
-  let buildingIndex = 0;
-  for (let blockX = -3; blockX <= 3; blockX++) {
-    for (let blockZ = -3; blockZ <= 3; blockZ++) {
-      const centerX = blockX * 30;
-      const centerZ = blockZ * 30;
-      if (Math.abs(centerX) < 18 && Math.abs(centerZ) < 18) continue;
-      const width = 8 + (buildingIndex % 3) * 1.2;
-      const depth = 7 + (buildingIndex % 2) * 1.5;
-      const height = 5 + ((buildingIndex * 7) % 12);
-      const x = centerX + (blockX % 2 === 0 ? -8 : 8);
-      const z = centerZ + (blockZ % 2 === 0 ? -8 : 8);
-      const building = makeBox(
-        scene,
-        [width, height, depth],
-        buildingColors[buildingIndex % buildingColors.length],
-        [x, height / 2, z],
-        { roughness: 0.86 },
-      );
-      const windows = new THREE.Mesh(
-        new THREE.BoxGeometry(width * 0.68, height * 0.57, 0.06),
-        new THREE.MeshStandardMaterial({
-          color: buildingIndex % 3 === 0 ? '#52666a' : '#6f817e',
-          roughness: 0.32,
-          metalness: 0.2,
-        }),
-      );
-      windows.position.set(x, height * 0.58, z - depth / 2 - 0.035);
-      scene.add(windows);
-      building.updateMatrixWorld();
-      obstacles.push(new THREE.Box3().setFromObject(building));
-      buildingIndex++;
-    }
-  }
-
-  const dealership = new THREE.Group();
-  makeBox(dealership, [12, 4, 8], '#d3d0c2', [0, 2, -19]);
-  makeBox(dealership, [12.1, 0.7, 0.3], '#c85d42', [0, 4.3, -19]);
-  makeBox(dealership, [7.6, 1.15, 0.1], '#243236', [0, 2.2, -14.9]);
-  for (const x of [-4, 0, 4]) {
-    makeBox(dealership, [0.12, 3.1, 0.14], '#6f7670', [x, 1.6, -14.84]);
-  }
-  scene.add(dealership);
-
-  const service = new THREE.Group();
-  makeBox(service, [9, 3.6, 7], '#aeb5a7', [19, 1.8, 0]);
-  makeBox(service, [9.1, 0.45, 0.3], '#385b50', [19, 3.8, -3.55]);
-  scene.add(service);
-
-  const station = new THREE.Group();
-  makeBox(station, [10, 0.5, 8], '#d8d2bd', [-19, 0.25, 18]);
-  makeBox(station, [10, 0.35, 7], '#bd523a', [-19, 3.5, 18]);
-  for (const x of [-22, -16]) {
-    makeBox(station, [0.22, 3.2, 0.22], '#e5e0d6', [x, 1.8, 18]);
-  }
-  for (const z of [16, 19]) {
-    makeBox(station, [1.1, 1.55, 0.8], '#f0ece2', [-19, 0.78, z]);
-    makeBox(station, [0.5, 0.65, 0.08], '#28746b', [-19, 0.85, z - 0.42]);
-  }
-  scene.add(station);
-
-  const trees: THREE.Group[] = [];
-  for (let i = 0; i < 16; i++) {
-    const tree = new THREE.Group();
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.18, 1.15, 6),
-      new THREE.MeshStandardMaterial({ color: '#63513e' }),
-    );
-    trunk.position.y = 0.58;
-    tree.add(trunk);
-    const leaves = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.82, 1),
-      new THREE.MeshStandardMaterial({ color: i % 3 ? '#5d7860' : '#788460' }),
-    );
-    leaves.position.y = 1.55;
-    leaves.scale.set(1, 1.15, 0.9);
-    tree.add(leaves);
-    const row = Math.floor(i / 4);
-    const col = i % 4;
-    tree.position.set(-45 + col * 28, 0, row % 2 ? 44 : -45 + row * 14);
-    scene.add(tree);
-    trees.push(tree);
-  }
-
-  const streetLights: THREE.Group[] = [];
-  for (let i = -3; i <= 3; i++) {
-    const light = new THREE.Group();
-    makeBox(light, [0.12, 5, 0.12], '#4e5550', [0, 2.5, 0]);
-    makeBox(light, [1.1, 0.12, 0.12], '#4e5550', [0.48, 4.85, 0]);
-    makeBox(
-      light,
-      [0.44, 0.12, 0.36],
-      '#f2d89b',
-      [0.93, 4.8, 0],
-      { emissive: '#d4a650', emissiveIntensity: 0.55 },
-    );
-    light.position.set(i * 25, 0, 6);
-    scene.add(light);
-    streetLights.push(light);
-  }
-  return { obstacles, trees, streetLights };
-}
 
 export default function GameWorld({
   vehicle,
@@ -365,18 +88,15 @@ export default function GameWorld({
 
     const scene = new THREE.Scene();
     const isNight = day % 5 === 0;
-    const dayTint = isNight ? 0x111b28 : 0xd3d4cd;
+    const dayTint = isNight ? 0x2a354b : 0xd9d5c4;
     scene.background = new THREE.Color(dayTint);
-    scene.fog = new THREE.Fog(
-      dayTint,
-      isNight ? 40 : 95,
-      isNight ? 145 : 205,
-    );
+    scene.fog = new THREE.Fog(dayTint, isNight ? 35 : 75, isNight ? 160 : 240);
+    const yAxis = new THREE.Vector3(0, 1, 0);
     const camera = new THREE.PerspectiveCamera(
       58,
       host.clientWidth / Math.max(host.clientHeight, 1),
-      0.1,
-      280,
+      0.3,
+      420,
     );
     let renderer: THREE.WebGLRenderer;
     try {
@@ -405,23 +125,39 @@ export default function GameWorld({
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.className = 'game-world-canvas';
     renderer.domElement.setAttribute('aria-label', 'Türkiye şehir sürüş sahnesi');
     host.appendChild(renderer.domElement);
 
+    const skyDome = createSky(isNight);
+    scene.add(skyDome.group);
+    createEnvironment(renderer, scene, isNight);
     scene.add(
       new THREE.HemisphereLight(
-        isNight ? '#91a8c9' : '#e7e7d8',
-        '#5d665f',
-        isNight ? 0.58 : 2.1,
+        isNight ? '#7f96bd' : '#cfe0ec',
+        isNight ? '#2a2a30' : '#8a7f6c',
+        isNight ? 0.5 : 1.15,
       ),
     );
-    const sun = new THREE.DirectionalLight('#fff1d3', 2.1);
-    sun.position.set(-35, 70, 45);
-    sun.intensity = isNight ? 0.16 : 2.1;
-    scene.add(sun);
-    const { obstacles, trees, streetLights } = createCity(scene);
+    const sun = new THREE.DirectionalLight(isNight ? '#9fb4e0' : '#ffe9c4', isNight ? 0.45 : 3.1);
+    const sunOffset = new THREE.Vector3(-38, 62, 44);
+    sun.castShadow = true;
+    const smallScreen = host.clientWidth < 700;
+    sun.shadow.mapSize.set(smallScreen ? 1024 : 2048, smallScreen ? 1024 : 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -30;
+    sc.right = 30;
+    sc.top = 30;
+    sc.bottom = -30;
+    sc.near = 5;
+    sc.far = 180;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.04;
+    scene.add(sun, sun.target);
+    const { obstacles, trees } = createCity(scene, isNight);
 
     const player = buildVehicle(
       colorRef.current,
@@ -434,30 +170,59 @@ export default function GameWorld({
     );
     player.position.set(0, 0, -1);
     scene.add(player);
-    const trafficCars: Array<{ car: THREE.Group; lane: number; phase: number }> = [];
-    for (let i = 0; i < 7; i++) {
-      const colors = ['#b57a43', '#477374', '#c0c3bb', '#788b9b'];
-      const car = buildVehicle(colors[i % colors.length], 0.84);
-      const lane = [-60, -30, 0, 30, 60][i % 5];
-      car.position.set(-104 + i * 28, 0, lane - 2.6);
-      car.rotation.y = Math.PI;
-      scene.add(car);
-      trafficCars.push({ car, lane, phase: i * 19 });
+    (player.userData.lamp as THREE.MeshStandardMaterial).emissiveIntensity = isNight ? 3 : 0.4;
+    if (isNight) {
+      const spot = new THREE.SpotLight('#ffe7bd', 120, 60, 0.5, 0.7, 1.2);
+      spot.position.set(0, 0.8, -1.6);
+      spot.target.position.set(0, 0, -16);
+      player.add(spot, spot.target);
     }
-    const pedestrians: THREE.Group[] = [];
+    const showroom = [
+      { color: '#2f6676', x: -19.5, z: -9.5, cat: 'SUV' as const },
+      { color: '#d9a93c', x: -12, z: -10, cat: 'Spor otomobil' as const },
+    ];
+    for (const s of showroom) {
+      const display = buildVehicle(s.color, 1, 0, s.cat, 0, 0, 0, false);
+      display.position.set(s.x, 0.2, s.z);
+      display.rotation.y = Math.PI + (s.x < -15 ? 0.35 : -0.3);
+      scene.add(display);
+      display.updateMatrixWorld(true);
+      obstacles.push(new THREE.Box3().setFromObject(display));
+    }
+    const parkedColors = ['#8a8e90', '#7a2e2a', '#d8d3c6', '#2f4254', '#a58a60', '#51604f'];
+    const parkedCats = ['Sedan', 'Hatchback', 'SUV', 'Sedan', 'Hatchback', 'Pickup'] as const;
+    parkedColors.forEach((color, i) => {
+      const parked = buildVehicle(color, 0.84, 0, parkedCats[i], 0, 0, 0, false);
+      const vertical = i % 2 === 0;
+      const road = [-30, 30, 0][i % 3];
+      const along = -52 + i * 21;
+      if (vertical) {
+        parked.position.set(road + 4.2, 0, along);
+        parked.rotation.y = 0;
+      } else {
+        parked.position.set(along, 0, road - 4.2);
+        parked.rotation.y = Math.PI / 2;
+      }
+      scene.add(parked);
+      parked.updateMatrixWorld(true);
+      obstacles.push(new THREE.Box3().setFromObject(parked).expandByScalar(0.1));
+    });
+    const trafficCars: Array<{ car: THREE.Group; lane: number; phase: number; dir: number }> = [];
+    const trafficCats = ['Sedan', 'Hatchback', 'SUV', 'Hafif ticari', 'Sedan', 'Pickup'] as const;
     for (let i = 0; i < 9; i++) {
-      const person = new THREE.Group();
-      const shirt = ['#bb6c51', '#677c86', '#b3975a'][i % 3];
-      makeBox(person, [0.35, 0.7, 0.26], shirt, [0, 1, 0]);
-      const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 8, 6),
-        new THREE.MeshStandardMaterial({ color: '#c99d78' }),
-      );
-      head.position.y = 1.48;
-      person.add(head);
-      person.position.set(-50 + i * 12, 0, i % 2 ? 11 : -12);
+      const colors = ['#b57a43', '#477374', '#c0c3bb', '#788b9b', '#7a3d3a', '#d6d2c4'];
+      const car = buildVehicle(colors[i % colors.length], 0.84, 0, trafficCats[i % trafficCats.length], 0, 0, 0, false);
+      const lane = [-60, -30, 0, 30, 60][i % 5];
+      scene.add(car);
+      trafficCars.push({ car, lane, phase: i * 21, dir: i % 3 === 2 ? -1 : 1 });
+    }
+    const pedestrians: Array<{ group: THREE.Group; base: number; speed: number; phase: number }> = [];
+    const pedZ = [6.3, -6.3, 23.7, 36.3, -23.7, -36.3];
+    for (let i = 0; i < 12; i++) {
+      const person = createPedestrian(i);
+      person.position.set(-50 + i * 9, 0.2, pedZ[i % pedZ.length]);
       scene.add(person);
-      pedestrians.push(person);
+      pedestrians.push({ group: person, base: -50 + i * 9, speed: 0.7 + (i % 4) * 0.18, phase: i * 1.3 });
     }
 
     const keys = new Set<string>();
@@ -469,6 +234,9 @@ export default function GameWorld({
     let lastCrashAt = 0;
     let lastTelemetryAt = 0;
     let cameraInterior = false;
+    let lastVelocity = 0;
+    let bodyPitch = 0;
+    let bodyRoll = 0;
     let animationId = 0;
     let lastFrame = performance.now();
     const cameraOffset = new THREE.Vector3(0, 5.1, 10.5);
@@ -537,7 +305,7 @@ export default function GameWorld({
         const steeringInput = Number(right) - Number(left);
         steering += (steeringInput - steering) * Math.min(dt * 5, 1);
         const steeringScale = Math.min(1, Math.abs(velocity) / 6);
-        player.rotation.y +=
+        player.rotation.y -=
           steering *
           steeringScale *
           dt *
@@ -572,9 +340,9 @@ export default function GameWorld({
         }
 
         distance += Math.abs(velocity) * dt;
-        const wheels = player.userData.wheels as THREE.Mesh[];
+        const wheels = player.userData.wheels as THREE.Object3D[];
         for (const wheel of wheels) {
-          wheel.rotation.x += velocity * dt * 0.45;
+          wheel.rotation.x -= velocity * dt * 2.7;
         }
         if (now - lastTelemetryAt > 220) {
           speedCallback.current(Math.round(Math.abs(velocity) * 3.6));
@@ -589,42 +357,80 @@ export default function GameWorld({
         velocity *= Math.max(0, 1 - dt * 1.8);
       }
 
-      trafficCars.forEach(({ car, lane, phase }) => {
-        const x = ((now / 1000 * 3 + phase) % 224) - 112;
-        car.position.x = x;
-        car.position.z = lane - 2.6;
+      trafficCars.forEach((t) => {
+        const travel = (now / 1000) * 5 + t.phase;
+        const span = travel % 224;
+        t.car.position.set(t.dir > 0 ? span - 112 : 112 - span, 0, t.lane + t.dir * 2.6);
+        t.car.rotation.y = t.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+        for (const wheel of t.car.userData.wheels as THREE.Object3D[]) wheel.rotation.x -= 5 * dt * 2.8;
       });
-      pedestrians.forEach((person, index) => {
-        person.position.x = -50 + index * 12 + Math.sin(now * 0.00045 + index) * 1.3;
+      pedestrians.forEach((p, index) => {
+        const phase = now * 0.0004 * p.speed + p.phase;
+        p.group.position.x = p.base + Math.sin(phase) * 9;
+        p.group.rotation.y = Math.cos(phase) > 0 ? Math.PI / 2 : -Math.PI / 2;
+        const swing = Math.sin(now * 0.0075 * p.speed + index) * 0.55;
+        const legs = p.group.userData.legs as THREE.Object3D[];
+        const armsList = p.group.userData.arms as THREE.Object3D[];
+        legs[0].rotation.x = swing;
+        legs[1].rotation.x = -swing;
+        armsList[0].rotation.x = -swing * 0.8;
+        armsList[1].rotation.x = swing * 0.8;
+        p.group.position.y = 0.2 + Math.abs(Math.sin(now * 0.0075 * p.speed + index)) * 0.025;
       });
       trees.forEach((tree, index) => {
-        tree.rotation.y = Math.sin(now * 0.00025 + index) * 0.08;
+        tree.rotation.z = Math.sin(now * 0.0009 + index) * 0.012;
+        tree.rotation.x = Math.cos(now * 0.0007 + index * 1.7) * 0.01;
       });
 
+      const topMs = vehicle.topSpeed / 3.6;
+      const speedRatio = clamp(Math.abs(velocity) / topMs, 0, 1);
+      const accel = dt > 0 ? (velocity - lastVelocity) / dt : 0;
+      lastVelocity = velocity;
+      bodyPitch += (clamp(-accel * 0.004, -0.05, 0.05) - bodyPitch) * Math.min(dt * 5, 1);
+      bodyRoll += (-steering * speedRatio * 0.05 - bodyRoll) * Math.min(dt * 4, 1);
+      const swayGroup = player.userData.sway as THREE.Object3D;
+      swayGroup.rotation.x = bodyPitch;
+      swayGroup.rotation.z = bodyRoll;
+      for (const hub of player.userData.frontHubs as THREE.Object3D[]) hub.rotation.y = -steering * 0.38;
+      const tailMat = player.userData.tail as THREE.MeshStandardMaterial;
+      tailMat.emissiveIntensity = accel < -2 ? 2.4 : isNight ? 1.1 : 0.45;
+
+      sun.position.copy(player.position).add(sunOffset);
+      sun.target.position.copy(player.position);
+      sun.target.updateMatrixWorld();
+
       if (cameraInterior) {
-        const insideOffset = new THREE.Vector3(0, 1.4, -0.1).applyAxisAngle(
-          new THREE.Vector3(0, 1, 0),
-          player.rotation.y,
-        );
+        const insideOffset = new THREE.Vector3(0, 1.4, -0.1).applyAxisAngle(yAxis, player.rotation.y);
         camera.position.copy(player.position).add(insideOffset);
       } else {
         const rotatedOffset = cameraOffset
           .clone()
-          .applyAxisAngle(new THREE.Vector3(0, 1, 0), player.rotation.y);
+          .setZ(cameraOffset.z + speedRatio * 1.8)
+          .applyAxisAngle(yAxis, player.rotation.y);
         camera.position.lerp(
           player.position.clone().add(rotatedOffset),
-          Math.min(dt * 4.2, 1),
+          Math.min(dt * (3.2 + speedRatio * 1.6), 1),
         );
+        camera.position.y = Math.max(camera.position.y, 1.3);
+      }
+      const targetFov = (cameraInterior ? 66 : 56) + speedRatio * 12;
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(dt * 3, 1);
+        camera.updateProjectionMatrix();
       }
       const lookTarget = player.position
         .clone()
         .add(
           playerForward
             .clone()
-            .multiplyScalar(cameraInterior ? -4 : 4)
-            .add(new THREE.Vector3(0, cameraInterior ? 0.35 : 1, 0)),
+            .multiplyScalar(cameraInterior ? -4 : 5)
+            .add(new THREE.Vector3(0, cameraInterior ? 0.35 : 1.15, 0)),
         );
+      if (speedRatio > 0.5 && !cameraInterior) {
+        lookTarget.y += Math.sin(now * 0.05) * 0.012 * speedRatio;
+      }
       camera.lookAt(lookTarget);
+      skyDome.group.position.copy(camera.position);
       renderer.render(scene, camera);
     };
     animationId = requestAnimationFrame(tick);
@@ -643,6 +449,7 @@ export default function GameWorld({
           materials.forEach((material) => material.dispose());
         }
       });
+      scene.environment?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       touch.clear();
