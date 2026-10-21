@@ -9,11 +9,53 @@ export const REALISM_ASSETS = {
 
 export const ASSET_CREDITS = [
   {
-    title: 'Car Concept',
+    title: 'Car Concept · spor / performans',
     author: 'Eric Chadwick · Darmstadt Graphics Group GmbH, 2024',
     license: 'CC BY 4.0',
     url: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept',
     changes: 'Oyun ölçeğine uyarlama, boya rengi, animasyon bağlantıları ve marka işaretlerini kaldırma.',
+  },
+  {
+    title: 'Kırmızı dört kapılı sedan · sedan / lüks',
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/red-four-door-sedan-1d32e180',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
+    title: 'Gümüş beş kapılı kompakt · şehir / hatchback',
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/silver-five-door-compact-hatchback-6bf4a878',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
+    title: 'Adaçayı beş kapılı crossover · SUV',
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/sage-five-door-crossover-suv-1db314ad',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
+    title: 'Açık kasalı çift kabin pickup',
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/crew-cab-pickup-with-open-bed-4f02e0cc',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
+    title: 'Yüksek tavanlı panelvan',
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/high-roof-cargo-panel-van-c4d5145f',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
+    title: '1980’ler sedan · klasik',
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/sedan-car-42109739',
+    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
   },
   {
     title: 'Kloppenheim 06 Pure Sky · Asphalt 02',

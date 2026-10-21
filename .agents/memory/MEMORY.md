@@ -1,2 +1,4 @@
 - [WebGL preview fallback](webgl-preview-fallback.md) — Replit’s screenshot browser may lack WebGL; keep the non-WebGL game view usable.
 - [Visual realism](visual-realism.md) — user repeatedly wants realistic driving graphics; UI polish or the simple 2D fallback does not satisfy this.
+- [Fleet rendering budget](fleet-rendering-budget.md) — detailed architectural GLBs need game-safe glazing; whole-fleet runtime matters more than an isolated model render.
+- [World lifecycle](world-lifecycle.md) — initialize traffic before collisions and keep live physics updates from rebuilding the scene; false impacts can cause GPU churn.

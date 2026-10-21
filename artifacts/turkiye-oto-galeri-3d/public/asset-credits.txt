@@ -8,11 +8,34 @@ Adaptations: game-scale normalization, paint tinting, animation bindings,
 and removal of trademarked emblems and license-plate artwork.
 No manufacturer affiliation or endorsement is claimed.
 
+Innerscene authored vehicle originals — CC0, public domain.
+Each source page confirms CC0. Vehicles are fetched from the same-origin
+allowlisted model service and cached by the browser after a successful load.
+
+Red four-door sedan — sedan and luxury classes:
+https://www.innerscene.com/tools/library/3d-parts/red-four-door-sedan-1d32e180
+
+Silver five-door compact hatchback — city and hatchback classes:
+https://www.innerscene.com/tools/library/3d-parts/silver-five-door-compact-hatchback-6bf4a878
+
+Sage five-door crossover SUV:
+https://www.innerscene.com/tools/library/3d-parts/sage-five-door-crossover-suv-1db314ad
+
+Crew-cab pickup with open bed:
+https://www.innerscene.com/tools/library/3d-parts/crew-cab-pickup-with-open-bed-4f02e0cc
+
+High-roof cargo panel van:
+https://www.innerscene.com/tools/library/3d-parts/high-roof-cargo-panel-van-c4d5145f
+
+1980s-shaped sedan — classic class:
+https://www.innerscene.com/tools/library/3d-parts/sedan-car-42109739
+
 Kloppenheim 06 Pure Sky and Asphalt 02 — Poly Haven.
 CC0: https://polyhaven.com/license
 Sources:
 https://polyhaven.com/a/kloppenheim_06_puresky
 https://polyhaven.com/a/asphalt_02
 
-Large visual files are streamed from the original source CDNs and cached
-locally by the browser after their first successful download.
+Large model files are fetched server-side from the credited sources through
+the allowlisted same-origin asset service. Successful browser downloads are
+cached locally for later use.

@@ -1,14 +1,15 @@
 # Türkiye Oto Galeri 3D
 
-Offline-first Turkish car-dealer and driving simulator. The game runs in the web artifact; it does not require the API server or a database.
+Turkish car-dealer and driving simulator with local, offline-first game saves. Game rules and saves run in the web artifact without a database. The API server supplies licensed vehicle models and source preview images; their first download needs a network connection, and the browser caches them for reuse.
 
 ## Run & Operate
 
 - `pnpm --filter @workspace/turkiye-oto-galeri-3d run dev` — start the game preview
+- Start the managed `artifacts/api-server: API Server` workflow too: `/api/vehicle-assets/:id/model` and `/preview` serve the fixed allowlist of licensed vehicle files. Public sources lack browser CORS support; do not replace these URLs with direct Innerscene fetches.
 - `pnpm --filter @workspace/turkiye-oto-galeri-3d run typecheck` — check the game TypeScript
 - Save data lives in browser `localStorage`; clearing browser data removes the local save.
 - The PWA service worker is registered for production builds. An Android APK/AAB has not been generated.
-- The HD concept-car model, HDR sky and photographed road textures load from licensed source CDNs and are cached after the first download. Their network failures are shown separately from WebGL support failures.
+- Seven licensed base models cover the fleet; some fictional classes deliberately share a base body and say so. The player, traffic, parked/showroom cars and rendered previews use the same templates. Vehicle files pass through the API; HDR sky and photographed road textures use their licensed source CDNs. Files are cached after the first download, and network failures are shown separately from WebGL support failures.
 
 ## Stack
 

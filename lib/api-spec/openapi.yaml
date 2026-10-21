@@ -10,7 +10,54 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: vehicleAssets
+    description: Public licensed vehicle model files and source previews
 paths:
+  /vehicle-assets/{assetId}/{kind}:
+    get:
+      operationId: getVehicleAsset
+      tags: [vehicleAssets]
+      summary: Download a licensed fleet model or its source preview
+      description: Fixed allowlist of public CC0 and CC BY sources. No user-supplied upstream URLs are accepted.
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema:
+            type: string
+            enum: [sedan, hatch, suv, pickup, van, classic, sport]
+        - in: path
+          name: kind
+          required: true
+          schema:
+            type: string
+            enum: [model, preview]
+      responses:
+        "200":
+          description: Validated GLB 2.0 model or JPEG source preview
+          content:
+            model/gltf-binary:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: Unchanged cached asset
+        "404":
+          description: Unknown asset or file kind
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VehicleAssetError"
+        "502":
+          description: Upstream asset unavailable or invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VehicleAssetError"
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +73,14 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    VehicleAssetError:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required: [code, message]
     HealthStatus:
       type: object
       properties:

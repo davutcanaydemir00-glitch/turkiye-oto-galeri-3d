@@ -8,3 +8,13 @@ Keep the non-WebGL driving view when maintaining the Three.js scene. Replit's sc
 **Why:** An uncaught WebGL context error replaced the full game interface with an error screen during preview.
 
 **How to apply:** Catch renderer/context creation failures, explain the unavailable 3D support prominently, and retain the simple driving demo as an explicit opt-in. A fallback screenshot is not evidence that the Three.js rendering path was verified; the testing browser may also lack WebGL, including with software-rendering flags.
+
+## Native graphics verification
+
+The default capture browser and SwiftShader are not the only available verification paths. A local headless Chromium WebGL 2 context worked with ANGLE's native Vulkan backend using Mesa Lavapipe.
+
+**Why:** SwiftShader GPU processes crashed, while Mesa's OpenGL backend could not initialize GLX without a suitable display. These environment failures were not evidence of an application geometry bug.
+
+**How to apply:** Discover the currently installed Chromium and Mesa `lvp_icd` manifest rather than keeping a Nix store hash. A temporary diagnostic browser can select that manifest through `VK_DRIVER_FILES`, with `--use-gl=angle --use-angle=vulkan --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface --ozone-platform=headless` and the usual WebGL/sandbox flags. Confirm an actual WebGL 2 context first, then capture the application's real rendering through that browser's debugging connection. These are verification settings, not application configuration or proof of real-device frame rate.
+
+An available context is not a stability guarantee: this native software GPU also lost its context during full-scene/reload testing. Keep verification bounded, distinguish a failed driver from a JavaScript/model error, reject blank captures, and stop the temporary browser when verification is finished.

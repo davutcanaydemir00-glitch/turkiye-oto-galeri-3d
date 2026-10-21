@@ -138,6 +138,10 @@
 .vehicle-preview-fallback { display:flex;align-items:center;gap:7px;max-width:90%;padding:8px 10px;color:#587267;background:#f3f6efde;font-size:8px;font-weight:650; }
 .vehicle-preview-fallback i { width:7px;height:7px;flex:none;border-radius:50%;background:#77a290;animation:preview-pulse 1.4s ease-in-out infinite; }
 .vehicle-preview-fallback.is-unsupported i { background:#b17b5d;animation:none; }
+.vehicle-preview-fallback.is-error i { background:#b15a4b;animation:none; }
+.vehicle-preview-retry { position:absolute;z-index:4;top:6px;right:6px;padding:4px 7px;border:1px solid #647d704d;border-radius:2px;color:#29463d;background:#f3f6eff2;font-family:inherit;font-size:7px;font-weight:700;line-height:1.15;cursor:pointer; }
+.vehicle-preview-retry:hover { background:#fff; }
+.vehicle-preview-retry:focus-visible { outline:2px solid #9d6d45;outline-offset:2px; }
 @keyframes preview-pulse { 50% { opacity:.35;transform:scale(.8); } }
 .vehicle-card-body { padding:12px 13px 11px; }.vehicle-card-heading{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.vehicle-year{color:#8a9991;font-size:7px;font-weight:700;letter-spacing:.12em}.vehicle-card h3{margin:3px 0 0;color:#293f3b;font-family:'Barlow Condensed',sans-serif;font-size:19px;line-height:1.05}.condition-tag{padding:4px 6px;color:#40745f;background:#e6efe5;font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700}.condition-low{color:#a95d45;background:#f5e9df}
 .vehicle-facts{display:flex;gap:12px;margin:10px 0 12px;color:#83918a;font-size:9px}.vehicle-facts span{display:flex;align-items:center;gap:4px}.vehicle-facts svg{color:#78958a}
