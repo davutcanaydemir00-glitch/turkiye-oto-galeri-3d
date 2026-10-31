@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DEFAULT_VISUAL_PROFILE } from '@/game/types';
-import type { VehicleClass, VehicleVisualProfile } from '@/game/types';
+import type { VehicleClass, VehicleCosmetics, VehicleVisualProfile } from '@/game/types';
 import {
   clearFleetLoadError,
   createFleetVehicle,
@@ -15,7 +15,7 @@ import {
 } from '@/game/fleetAssets';
 
 type PreviewResult = { image: string | null; unsupported: boolean; error?: string };
-type Request = { key: string; assetId: FleetAssetId; color: string; visualProfile: VehicleVisualProfile };
+type Request = { key: string; assetId: FleetAssetId; color: string; visualProfile: VehicleVisualProfile; cosmetics?: VehicleCosmetics };
 type PreviewState = { image: string | null; sourceImage: string | null; unsupported: boolean; error: string | null };
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -150,7 +150,7 @@ function runQueue() {
     return;
   }
   void loadFleetTemplate(job.assetId)
-      .then(() => createFleetVehicle(job.assetId, job.color, { visualProfile: job.visualProfile }))
+      .then(() => createFleetVehicle(job.assetId, job.color, { visualProfile: job.visualProfile, cosmetics: job.cosmetics }))
     .then((car) => {
       const scene = new THREE.Scene();
       scene.background = new THREE.Color('#d9e4e0');
@@ -208,8 +208,8 @@ function runQueue() {
     });
 }
 
-function requestPreview(assetId: FleetAssetId, visualProfile: VehicleVisualProfile, color: string) {
-  const key = `${assetId}|${visualProfile}|${color.toLowerCase()}`;
+function requestPreview(assetId: FleetAssetId, visualProfile: VehicleVisualProfile, color: string, cosmetics?: VehicleCosmetics) {
+  const key = `${assetId}|${visualProfile}|${color.toLowerCase()}|${cosmetics?.wheelStyle ?? 'alloy'}|${cosmetics?.spoiler ?? 'none'}|${cosmetics?.bodyKit ?? 'none'}`;
   return new Promise<PreviewResult>((resolve) => {
     const hit = images.get(key);
     if (hit) {
@@ -223,7 +223,7 @@ function requestPreview(assetId: FleetAssetId, visualProfile: VehicleVisualProfi
       return;
     }
     pending.set(key, [resolve]);
-    queue.push({ key, assetId, color, visualProfile });
+    queue.push({ key, assetId, color, visualProfile, cosmetics });
     runQueue();
   });
 }
@@ -242,12 +242,14 @@ export default function VehiclePreview({
   color,
   label,
   id,
+  cosmetics,
 }: {
   category: string;
   visualProfile?: VehicleVisualProfile;
   color: string;
   label?: string;
   id: string;
+  cosmetics?: VehicleCosmetics;
 }) {
   const previewRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -286,7 +288,7 @@ export default function VehiclePreview({
     }).catch(() => {
       if (mounted) setResult((state) => state.image ? state : ({ ...state, error: 'Kaynak görseli yüklenemedi.' }));
     });
-    void requestPreview(assetId, profile, color).then((preview) => {
+    void requestPreview(assetId, profile, color, cosmetics).then((preview) => {
       if (!mounted) return;
       setResult((state) => ({
         ...state,
@@ -296,7 +298,7 @@ export default function VehiclePreview({
       }));
     });
     return () => { mounted = false; };
-  }, [category, visualProfile, color, retry, inView]);
+  }, [category, visualProfile, color, retry, inView, cosmetics?.wheelStyle, cosmetics?.spoiler, cosmetics?.bodyKit]);
 
   const hasRenderedModel = Boolean(result.image);
   const sourceOnly = !hasRenderedModel && Boolean(result.sourceImage);

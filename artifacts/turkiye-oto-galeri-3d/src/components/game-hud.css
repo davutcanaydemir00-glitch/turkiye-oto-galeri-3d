@@ -283,6 +283,33 @@
 .service-car-icon .vehicle-preview{inset:0}
 .service-car-icon .vehicle-preview-caption{display:none}
 .service-car-icon .vehicle-preview-fallback{padding:4px;color:#557c6d;background:transparent;font-size:0}
+
+.region-selector{display:grid;gap:7px;margin:14px 0 16px}
+.region-choice{display:flex;flex-direction:column;gap:4px;width:100%;padding:10px 11px;border:1px solid #dbe3d9;background:#f7f8f2;text-align:left;cursor:pointer}
+.region-choice strong{color:#425d4e;font-size:10px}
+.region-choice small{color:#829088;font-size:8px}
+.region-choice:hover,.region-choice-active{border-color:#729884;background:#eaf0e8;box-shadow:inset 3px 0 #8b4e3a}
+.region-choice-active strong{color:#8e4938}
+.preference-setting select{width:min(190px,45%);min-height:34px;padding:0 8px;border:1px solid #d8e0d7;background:#f6f8f2;color:#3d5c50;font:600 9px 'DM Sans',sans-serif}
+.preference-setting select:focus{outline:2px solid #88a996;outline-offset:1px}
+.audio-setting-control{display:flex;align-items:center;gap:8px;color:#496356;font-size:9px}
+.audio-setting-control input[type=checkbox]{accent-color:#47775f}
+.audio-setting-control input[type=range]{width:82px;accent-color:#47775f}
+.cosmetic-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:15px;padding-top:13px;border-top:1px solid #e1e6dd}
+.cosmetic-options>div{display:flex;flex-direction:column;gap:4px}
+.cosmetic-options strong{color:#425d4e;font-size:9px}
+.cosmetic-options small{min-height:24px;color:#89968e;font-size:7px}
+.cosmetic-options select{width:100%;min-height:34px;padding:4px;border:1px solid #d7e0d7;background:#f6f8f2;color:#3d5c50;font:500 8px 'DM Sans',sans-serif}
+@media(max-width:720px){
+  .region-selector{grid-template-columns:1fr 1fr}
+  .preference-setting{align-items:flex-start;flex-wrap:wrap}
+  .preference-setting>div{min-width:calc(100% - 56px)}
+  .preference-setting>select{width:calc(100% - 46px);margin-left:46px}
+  .audio-setting-control{width:calc(100% - 46px);margin-left:46px;flex-wrap:wrap}
+  .audio-setting-control input[type=range]{flex:1}
+  .cosmetic-options{grid-template-columns:1fr}
+  .cosmetic-options small{min-height:0}
+}
 .service-car-icon .vehicle-preview-fallback i{width:8px;height:8px}
 
 /* The home-page scene is a thumbnail, not the full driving viewport. */

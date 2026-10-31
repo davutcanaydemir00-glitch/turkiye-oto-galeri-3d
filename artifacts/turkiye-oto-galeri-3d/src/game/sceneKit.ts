@@ -302,7 +302,7 @@ export function createSky(night: boolean) {
     }
   });
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(330, 32, 18),
+    new THREE.SphereGeometry(150, 32, 18),
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }),
   );
   dome.renderOrder = -2;
@@ -318,10 +318,52 @@ export function createSky(night: boolean) {
     }),
   );
   sun.scale.set(night ? 40 : 110, night ? 40 : 110, 1);
-  sun.position.set(-35, 70, 45).normalize().multiplyScalar(-300).setY(120).setX(-170).setZ(-230);
+  sun.position.set(-35, 70, 45).normalize().multiplyScalar(-120).setY(60).setX(-70).setZ(-80);
   sun.renderOrder = -1;
   group.add(sun);
-  return { group, horizon: night ? 0x2a354b : 0xd9d5c4 };
+  const update = (daylight: number, weather: 'clear' | 'cloudy' | 'rain' | 'fog', phase: number) => {
+    const canvas = tex.image as HTMLCanvasElement;
+    const g = canvas.getContext('2d');
+    if (g) {
+      const nightNow = daylight < 0.2;
+      const cloud = weather === 'cloudy' || weather === 'rain' || weather === 'fog';
+      const top = nightNow ? '#111a29' : weather === 'fog' ? '#a9b1ad' : cloud ? '#74858a' : '#5f93bd';
+      const middle = nightNow ? '#28364c' : cloud ? '#aeb5ae' : '#a8c3d0';
+      const horizon = nightNow ? '#38465a' : cloud ? '#c1c2b6' : '#d7d8cb';
+      const gradient = g.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, top);
+      gradient.addColorStop(0.57, middle);
+      gradient.addColorStop(1, horizon);
+      g.fillStyle = gradient;
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      if (cloud) {
+        const alpha = weather === 'fog' ? 0.18 : 0.32;
+        for (let i = 0; i < 16; i++) {
+          const x = ((i * 131 + phase * 2) % (canvas.width + 120)) - 60;
+          const y = 38 + (i % 4) * 21;
+          const haze = g.createRadialGradient(x, y, 1, x, y, 64 + (i % 3) * 14);
+          haze.addColorStop(0, `rgba(231,235,227,${alpha})`);
+          haze.addColorStop(1, 'rgba(231,235,227,0)');
+          g.fillStyle = haze;
+          g.fillRect(x - 80, y - 45, 160, 90);
+        }
+      }
+      if (nightNow) {
+        const random = rng(77);
+        for (let i = 0; i < 90; i++) {
+          g.fillStyle = `rgba(255,255,255,${0.25 + random() * 0.6})`;
+          g.fillRect(random() * canvas.width, random() * canvas.height * 0.4, 1, 1);
+        }
+      }
+      tex.needsUpdate = true;
+    }
+    const angle = phase;
+    sun.position.set(-Math.cos(angle) * 115, 26 + daylight * 92, -Math.sin(angle) * 115);
+    sun.material.color.set(daylight < 0.2 ? '#cfd8ff' : '#fff0cf');
+    sun.scale.set(daylight < 0.2 ? 36 : 90, daylight < 0.2 ? 36 : 90, 1);
+    sun.material.opacity = weather === 'fog' ? 0.35 : 0.85;
+  };
+  return { group, horizon: night ? 0x2a354b : 0xd9d5c4, update };
 }
 
 export function createEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene, night: boolean) {

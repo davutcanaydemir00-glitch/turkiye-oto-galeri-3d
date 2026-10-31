@@ -5,6 +5,8 @@ export const REALISM_ASSETS = {
   asphaltColor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg',
   asphaltNormal: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg',
   asphaltRoughness: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_rough_1k.jpg',
+  mountainRockColor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg',
+  mountainRockNormal: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_nor_gl_1k.jpg',
 } as const;
 
 export const ASSET_CREDITS = [
@@ -84,6 +86,13 @@ export const ASSET_CREDITS = [
     license: 'CC0',
     url: 'https://polyhaven.com/license',
     changes: 'Gerçek zamanlı ışıklandırma ve yol yüzeyinde kullanım.',
+  },
+  {
+    title: 'Rock Boulder Dry · dağ kayalıkları',
+    author: 'Poly Haven',
+    license: 'CC0',
+    url: 'https://polyhaven.com/a/rock_boulder_dry',
+    changes: '1K diffuse ve OpenGL normal haritaları; dağ kayası yüzeylerinde tekrar kullanıldı.',
   },
 ] as const;
 

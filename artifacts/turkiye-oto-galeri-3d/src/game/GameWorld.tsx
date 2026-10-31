@@ -8,6 +8,13 @@ import { ASSET_CREDITS, REALISM_ASSETS, loadCachedAsset } from './realismAssets'
 import { buildVehicle, createCity, createEnvironment, createPedestrian, createSky } from './sceneKit';
 import { disposeVehicleMaterials, isSharedVehicleGeometry } from './vehicleGeometry';
 import { initialTrafficPosition, isImpactEligible, trafficPositionAt } from './driveSafety';
+import { advanceCityTraffic, advanceTrafficClock, cityTrafficPhaseForPosition, trafficWheelRollRadians, wrapTrafficZ } from './trafficMotion';
+import { getEngineTelemetry, getVehicleHandling, stepVehicleMotion } from './vehicleDynamics';
+import { VehicleEngineAudio } from './engineAudio';
+import { addCityTrafficSignals, createNonCityRegion, getRegionLabel, getRoadCenter } from './worldRegions';
+import { resolveGraphicsQuality } from './worldPreferences';
+import type { WorldPreferences } from './worldPreferences';
+import { createSupplementalCabin } from './vehicleCabin';
 import {
   clearFleetLoadError,
   createFleetVehicle,
@@ -23,7 +30,8 @@ type GameWorldProps = {
   vehicle: Vehicle;
   active: boolean;
   day: number;
-  onSpeed: (speed: number) => void;
+  preferences: WorldPreferences;
+  onSpeed: (speed: number, throttle?: boolean) => void;
   onFuelUse: (amount: number) => void;
   onCrash: () => void;
 };
@@ -33,6 +41,15 @@ type RendererMode = 'webgl' | 'fallback' | 'unavailable';
 type ModelStatus = 'loading' | 'ready' | 'error' | 'procedural';
 type FleetLoadStatus = 'loading' | 'ready' | 'error';
 type FleetLoadProgress = { status: FleetLoadStatus; loaded: number; total: number; failed: FleetAssetId[] };
+type TrafficActor = {
+  car: THREE.Group;
+  lane: number;
+  phase: number;
+  dir: number;
+  elapsedMs: number;
+  startZ: number;
+  stoppedAt: number | null;
+};
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -40,7 +57,7 @@ const clamp = (value: number, min: number, max: number) =>
 export default function GameWorld({
   vehicle,
   active,
-  day,
+  preferences,
   onSpeed,
   onFuelUse,
   onCrash,
@@ -62,7 +79,8 @@ export default function GameWorld({
   const [retryNonce, setRetryNonce] = useState(0);
   const [fleetRetryNonce, setFleetRetryNonce] = useState(0);
   const [creditsOpen, setCreditsOpen] = useState(false);
-  const [cameraMode, setCameraMode] = useState<'follow' | 'interior'>('follow');
+  const [cameraMode, setCameraMode] = useState<'follow' | 'exterior' | 'cockpit'>('follow');
+  const cameraModeRef = useRef(cameraMode);
   const speedCallback = useRef(onSpeed);
   const fuelCallback = useRef(onFuelUse);
   const crashCallback = useRef(onCrash);
@@ -73,20 +91,30 @@ export default function GameWorld({
   const fuelRef = useRef(vehicle.fuel);
   const touchControls = useRef(new Set<TouchControl>());
   const audioContextRef = useRef<AudioContext | null>(null);
+  const hornGainsRef = useRef(new Set<GainNode>());
+  const engineAudioRef = useRef<VehicleEngineAudio | null>(null);
+  const preferencesRef = useRef(preferences);
   const hornRef = useRef<() => void>(() => {});
   const cameraControlRef = useRef<() => void>(() => {});
+  const stopInputRef = useRef<() => void>(() => {});
   vehicleDynamicsRef.current = vehicle;
+  preferencesRef.current = preferences;
+  const unlockAudio = () => {
+    engineAudioRef.current ??= new VehicleEngineAudio();
+    return engineAudioRef.current.unlock();
+  };
 
   hornRef.current = () => {
     try {
-      if (typeof window.AudioContext !== 'function') return;
+      if (!preferencesRef.current.soundEnabled || preferencesRef.current.volume <= 0 || typeof window.AudioContext !== 'function') return;
       const context =
         audioContextRef.current ?? new window.AudioContext({ latencyHint: 'interactive' });
       audioContextRef.current = context;
       if (context.state === 'suspended') void context.resume();
       const gain = context.createGain();
+      hornGainsRef.current.add(gain);
       gain.gain.setValueAtTime(0.0001, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.12 * preferencesRef.current.volume, context.currentTime + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.28);
       gain.connect(context.destination);
       for (const frequency of [360, 440]) {
@@ -97,15 +125,29 @@ export default function GameWorld({
         oscillator.start();
         oscillator.stop(context.currentTime + 0.29);
       }
+      window.setTimeout(() => hornGainsRef.current.delete(gain), 350);
     } catch {
       // Ses desteklenmese de sürüş kontrolleri çalışmaya devam eder.
     }
   };
 
+  useEffect(() => {
+    const context = audioContextRef.current;
+    hornGainsRef.current.forEach((gain) => {
+      if (!context || context.state === 'closed') return;
+      const target = preferences.soundEnabled ? Math.max(0.0001, 0.12 * preferences.volume) : 0.0001;
+      gain.gain.cancelScheduledValues(context.currentTime);
+      gain.gain.setTargetAtTime(target, context.currentTime, 0.015);
+    });
+  }, [preferences.soundEnabled, preferences.volume]);
+
   useEffect(
     () => () => {
+      engineAudioRef.current?.dispose();
+      engineAudioRef.current = null;
       if (audioContextRef.current) void audioContextRef.current.close();
       audioContextRef.current = null;
+      hornGainsRef.current.clear();
     },
     [],
   );
@@ -115,6 +157,18 @@ export default function GameWorld({
     fuelCallback.current = onFuelUse;
     crashCallback.current = onCrash;
     activeRef.current = active && !creditsOpen;
+    if (!activeRef.current) {
+      stopInputRef.current();
+      engineAudioRef.current?.update(vehicleDynamicsRef.current, {
+        speedKmh: 0,
+        throttle: false,
+        brake: false,
+        active: false,
+        enabled: false,
+        volume: preferencesRef.current.volume,
+      });
+      if (audioContextRef.current?.state === 'running') void audioContextRef.current.suspend();
+    }
     colorRef.current = vehicle.color;
     fuelRef.current = vehicle.fuel;
   }, [onSpeed, onFuelUse, onCrash, active, creditsOpen, vehicle.color, vehicle.fuel]);
@@ -173,22 +227,28 @@ export default function GameWorld({
     if (!host) return;
 
     const scene = new THREE.Scene();
-    const isNight = day % 5 === 0;
-    const dayTint = isNight ? 0x2a354b : 0xd9d5c4;
+    const isNight = false;
+    const dayTint = 0xd9d5c4;
+    const quality = resolveGraphicsQuality(preferences.quality, host.clientWidth);
+    const qualityConfig = {
+      low: { pixelRatio: 0.9, shadows: false, shadowSize: 512, far: 220, npc: 0.45 },
+      medium: { pixelRatio: 1.15, shadows: true, shadowSize: 1024, far: 330, npc: 0.72 },
+      high: { pixelRatio: 1.5, shadows: true, shadowSize: 2048, far: 420, npc: 1 },
+    }[quality];
     scene.background = new THREE.Color(dayTint);
-    scene.fog = new THREE.Fog(dayTint, isNight ? 35 : 75, isNight ? 160 : 240);
+    scene.fog = new THREE.Fog(dayTint, preferences.weather === 'fog' ? 18 : 75, preferences.weather === 'fog' ? 100 : 240);
     const yAxis = new THREE.Vector3(0, 1, 0);
     const camera = new THREE.PerspectiveCamera(
       58,
       host.clientWidth / Math.max(host.clientHeight, 1),
       0.3,
-      420,
+      qualityConfig.far,
     );
     let renderer: THREE.WebGLRenderer;
     try {
       const canvas = document.createElement('canvas');
       const context = canvas.getContext('webgl2', {
-        antialias: true,
+      antialias: quality !== 'low',
         powerPreference: 'high-performance',
       });
       if (!context) {
@@ -200,7 +260,7 @@ export default function GameWorld({
       renderer = new THREE.WebGLRenderer({
         canvas,
         context,
-        antialias: true,
+        antialias: quality !== 'low',
         alpha: false,
         powerPreference: 'high-performance',
       });
@@ -218,14 +278,15 @@ export default function GameWorld({
     setRendererMode('webgl');
     setModelStatus('loading');
     setSceneAssetWarning(false);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualityConfig.pixelRatio));
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = qualityConfig.shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.className = 'game-world-canvas';
+    renderer.domElement.style.touchAction = 'none';
     renderer.domElement.setAttribute('aria-label', 'Türkiye şehir sürüş sahnesi');
     host.appendChild(renderer.domElement);
 
@@ -244,10 +305,8 @@ export default function GameWorld({
       ),
     );
     const sun = new THREE.DirectionalLight(isNight ? '#9fb4e0' : '#ffe9c4', isNight ? 0.45 : 3.1);
-    const sunOffset = new THREE.Vector3(-38, 62, 44);
-    sun.castShadow = true;
-    const smallScreen = host.clientWidth < 700;
-    sun.shadow.mapSize.set(smallScreen ? 1024 : 2048, smallScreen ? 1024 : 2048);
+    sun.castShadow = qualityConfig.shadows;
+    sun.shadow.mapSize.set(qualityConfig.shadowSize, qualityConfig.shadowSize);
     const sc = sun.shadow.camera;
     sc.left = -30;
     sc.right = 30;
@@ -258,7 +317,22 @@ export default function GameWorld({
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
-    const { obstacles, trees, asphaltMaterial } = createCity(scene, isNight);
+    const activeRegion = preferences.region;
+    const regionData = activeRegion === 'city'
+      ? null
+      : createNonCityRegion(scene, activeRegion, preferences.weather);
+    const cityData = activeRegion === 'city' ? createCity(scene, isNight) : null;
+    const obstacles = regionData?.obstacles ?? cityData!.obstacles;
+    const trees = regionData?.trees ?? cityData!.trees;
+    const asphaltMaterial = regionData?.asphaltMaterial ?? cityData!.asphaltMaterial;
+    const elevationAt = regionData?.elevationAt ?? (() => 0);
+    const worldBounds = regionData?.bounds ?? 114;
+    const spawn = regionData?.spawn ?? new THREE.Vector3(0, 0, -1);
+    const trafficSignals = activeRegion === 'city' ? addCityTrafficSignals(scene) : [];
+    if (preferences.weather === 'rain') {
+      asphaltMaterial.roughness = Math.min(asphaltMaterial.roughness, 0.38);
+      asphaltMaterial.metalness = Math.max(asphaltMaterial.metalness, 0.12);
+    }
     if (isNight) createEnvironment(renderer, scene, true);
 
     const proceduralPlayer = buildVehicle(
@@ -277,6 +351,7 @@ export default function GameWorld({
       proceduralPlayer.remove(contactShadow);
       player.add(contactShadow);
     }
+    proceduralPlayer.visible = false;
     player.add(proceduralPlayer);
     player.userData.wheels = proceduralPlayer.userData.wheels;
     player.userData.frontHubs = proceduralPlayer.userData.frontHubs;
@@ -285,15 +360,16 @@ export default function GameWorld({
     player.userData.lamp = proceduralPlayer.userData.lamp;
     player.userData.paintMaterials = proceduralPlayer.userData.paintMaterials;
     player.userData.proceduralModel = proceduralPlayer;
-    player.position.set(0, 0, -1);
+    player.position.copy(spawn);
     scene.add(player);
     let followCameraOffset = new THREE.Vector3(1, 2.8, 7.2);
-    let interiorOffset = new THREE.Vector3(0, 1.25, -0.25);
+    let cockpitAnchor: THREE.Vector3 | null = null;
+    let exteriorOrbit = 0.3;
     camera.position.copy(player.position).add(followCameraOffset);
     camera.lookAt(player.position.clone().add(new THREE.Vector3(0, 1, -2.1)));
     let headlightSpot: THREE.SpotLight | null = null;
-    if (isNight) {
-      headlightSpot = new THREE.SpotLight('#ffe7bd', 120, 60, 0.5, 0.7, 1.2);
+    {
+      headlightSpot = new THREE.SpotLight('#ffe7bd', 0, 60, 0.5, 0.7, 1.2);
       headlightSpot.position.set(0, 0.8, -1.9);
       headlightSpot.target.position.set(0, 0.35, -18);
       player.add(headlightSpot, headlightSpot.target);
@@ -301,6 +377,7 @@ export default function GameWorld({
     const fleetInstances = new Set<THREE.Group>();
     const parkedColliderMap = new Map<THREE.Group, THREE.Box3>();
     const reportedFleetErrors = new Set<FleetAssetId>();
+    let playerModelReady = false;
     const installFleetModel = (container: THREE.Group, instance: THREE.Group, isPlayer: boolean) => {
       if (!active || contextLost) {
         disposeFleetVehicle(instance);
@@ -314,14 +391,17 @@ export default function GameWorld({
         container.remove(placeholder);
         disposeVehicleMaterials(placeholder);
       }
+      if (isPlayer) playerModelReady = true;
       Object.assign(container.userData, {
         wheels: instance.userData.wheels,
+        wheelRadius: instance.userData.wheelRadius,
         frontHubs: instance.userData.frontHubs,
         sway: instance.userData.sway,
         tail: instance.userData.tail,
         lamp: instance.userData.lamp,
         paintMaterials: instance.userData.paintMaterials,
         brakeMaterial: instance.userData.brakeMaterial,
+        cabinProfile: instance.userData.cabinProfile,
         fleetAssetId: instance.userData.fleetAssetId,
         fleetModel: instance,
         fleetOwnedMaterials: instance.userData.fleetOwnedMaterials,
@@ -333,19 +413,13 @@ export default function GameWorld({
           clamp(size.y * 1.35, 2.6, 3.2),
           clamp(size.z * 1.55, 6.8, 8),
         );
-        const isHypercarHoodView = getFleetAssetIdForProfile(
-          vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category],
-        ) === 'hypercar';
-        const cockpitForwardRatio = isHypercarHoodView
-          ? 0.27
-          : vehicle.category === 'Hafif ticari' ? 0.32 : 0.13;
-        interiorOffset.set(
-          0,
-          isHypercarHoodView
-            ? clamp(size.y * 0.95, 0.95, 1.15)
-            : clamp(size.y * 0.62, 0.82, 1.7),
-          -size.z * cockpitForwardRatio,
-        );
+        const cabinProfile = instance.userData.cabinProfile;
+        cockpitAnchor = new THREE.Vector3(...cabinProfile.eyeAnchor);
+        if (!instance.userData.interiorPresent) {
+          const cockpit = createSupplementalCabin(cabinProfile);
+          player.add(cockpit);
+          player.userData.cockpit = cockpit;
+        }
         camera.position.copy(player.position).add(
           followCameraOffset.clone().applyAxisAngle(yAxis, player.rotation.y),
         );
@@ -377,6 +451,7 @@ export default function GameWorld({
           brakeUpgrade: upgrades.brakesUpgrade,
           suspensionUpgrade: upgrades.suspensionUpgrade,
           visualProfile: resolvedProfile,
+          cosmetics: isPlayer ? vehicle.cosmetics : undefined,
         }))
         .then((instance) => installFleetModel(container, instance, isPlayer))
         .catch((error: unknown) => {
@@ -412,6 +487,12 @@ export default function GameWorld({
       cachedTexture(REALISM_ASSETS.asphaltColor, THREE.SRGBColorSpace).catch(() => null),
       cachedTexture(REALISM_ASSETS.asphaltNormal, THREE.NoColorSpace).catch(() => null),
       cachedTexture(REALISM_ASSETS.asphaltRoughness, THREE.NoColorSpace).catch(() => null),
+      activeRegion === 'mountain'
+        ? cachedTexture(REALISM_ASSETS.mountainRockColor, THREE.SRGBColorSpace).catch(() => null)
+        : Promise.resolve(null),
+      activeRegion === 'mountain'
+        ? cachedTexture(REALISM_ASSETS.mountainRockNormal, THREE.NoColorSpace).catch(() => null)
+        : Promise.resolve(null),
       !isNight
         ? loadCachedAsset(REALISM_ASSETS.sky, assetAbort.signal).then(async (asset) => {
             try {
@@ -421,11 +502,13 @@ export default function GameWorld({
             }
           }).catch(() => null)
         : Promise.resolve(null),
-    ]).then(([colorMap, normalMap, roughnessMap, hdrResult]) => {
+    ]).then(([colorMap, normalMap, roughnessMap, rockColorMap, rockNormalMap, hdrResult]) => {
       if (!active || contextLost) {
         colorMap?.dispose();
         normalMap?.dispose();
         roughnessMap?.dispose();
+        rockColorMap?.dispose();
+        rockNormalMap?.dispose();
         hdrResult?.dispose();
         return;
       }
@@ -447,17 +530,28 @@ export default function GameWorld({
         loadedSurfaceTextures.push(roughnessMap);
         asphaltMaterial.roughnessMap = roughnessMap;
       }
-      asphaltMaterial.roughness = 0.92;
+      if (regionData?.rockMaterial && rockColorMap) {
+        rockColorMap.repeat.set(1, 1);
+        loadedSurfaceTextures.push(rockColorMap);
+        regionData.rockMaterial.map = rockColorMap;
+      }
+      if (regionData?.rockMaterial && rockNormalMap) {
+        rockNormalMap.repeat.set(1, 1);
+        loadedSurfaceTextures.push(rockNormalMap);
+        regionData.rockMaterial.normalMap = rockNormalMap;
+        regionData.rockMaterial.normalScale.set(0.48, 0.48);
+      }
+      if (regionData?.rockMaterial && (rockColorMap || rockNormalMap)) regionData.rockMaterial.needsUpdate = true;
+      asphaltMaterial.roughness = preferences.weather === 'rain' ? 0.34 : 0.92;
+      asphaltMaterial.metalness = preferences.weather === 'rain' ? 0.14 : 0.02;
       asphaltMaterial.needsUpdate = true;
       if (hdrResult) {
         loadedHdr = hdrResult;
         hdrResult.mapping = THREE.EquirectangularReflectionMapping;
         hdrResult.colorSpace = THREE.LinearSRGBColorSpace;
-        scene.background = hdrResult;
         scene.environment = hdrResult;
         scene.environmentIntensity = 0.72;
         renderer.toneMappingExposure = 0.92;
-        scene.remove(skyDome.group);
       }
     }).catch(() => {
       if (active && !contextLost) setSceneAssetWarning(true);
@@ -474,6 +568,7 @@ export default function GameWorld({
         false,
       );
       placeholder.userData.proceduralPlaceholder = true;
+      placeholder.visible = false;
       const container = new THREE.Group();
       container.scale.setScalar(worldScale);
       container.add(placeholder);
@@ -488,10 +583,10 @@ export default function GameWorld({
       });
       return container;
     };
-    const showroom = [
+    const showroom = activeRegion === 'city' ? [
       { color: '#2f6676', x: -19.5, z: -9.5, cat: 'SUV' as const, profile: 'suv-adventure' as const },
       { color: '#e8ecea', x: -12, z: -10, cat: 'Spor otomobil' as const, profile: 'hypercar-track' as const },
-    ];
+    ] : [];
     for (const s of showroom) {
       const display = makeVehicleContainer(s.cat, s.color, 1);
       display.position.set(s.x, 0, s.z);
@@ -505,17 +600,25 @@ export default function GameWorld({
     }
     const parkedColors = ['#8a8e90', '#7a2e2a', '#d8d3c6', '#2f4254', '#a58a60', '#51604f'];
     const parkedCats = ['Sedan', 'Hatchback', 'SUV', 'Sedan', 'Hatchback', 'Pickup'] as const;
-    parkedColors.forEach((color, i) => {
+    (activeRegion === 'city' ? parkedColors : parkedColors.slice(0, 2)).forEach((color, i) => {
       const parked = makeVehicleContainer(parkedCats[i], color, 0.84);
-      const vertical = i % 2 === 0;
-      const road = [-30, 30, 0][i % 3];
-      const along = -52 + i * 21;
-      if (vertical) {
-        parked.position.set(road + 4.2, 0, along);
-        parked.rotation.y = 0;
+      if (activeRegion === 'city') {
+        const vertical = i % 2 === 0;
+        const road = [-30, 30, 0][i % 3];
+        const along = -52 + i * 21;
+        if (vertical) {
+          parked.position.set(road + 4.2, 0, along);
+          parked.rotation.y = 0;
+        } else {
+          parked.position.set(along, 0, road - 4.2);
+          parked.rotation.y = Math.PI / 2;
+        }
       } else {
-        parked.position.set(along, 0, road - 4.2);
-        parked.rotation.y = Math.PI / 2;
+        const z = -42 + i * 58;
+        const roadWidth = activeRegion === 'highway' ? 17 : activeRegion === 'mountain' ? 8.5 : 7.5;
+        const side = i % 2 === 0 ? -1 : 1;
+        parked.position.set(getRoadCenter(activeRegion, z) + side * (roadWidth / 2 + 1.8), elevationAt(getRoadCenter(activeRegion, z), z), z);
+        parked.rotation.y = 0;
       }
       scene.add(parked);
       parked.updateMatrixWorld(true);
@@ -524,22 +627,38 @@ export default function GameWorld({
       parkedColliderMap.set(parked, parkedObstacle);
       scheduleFleetModel(parked, parkedCats[i], color, {});
     });
-    const trafficCars: Array<{ car: THREE.Group; lane: number; phase: number; dir: number; yieldedX: number | null }> = [];
+    const trafficCars: TrafficActor[] = [];
     const trafficCats = ['Sedan', 'Hatchback', 'SUV', 'Hafif ticari', 'Sedan', 'Pickup'] as const;
-    for (let i = 0; i < 9; i++) {
+    const trafficCount = Math.round((regionData?.trafficCount ?? 9) * qualityConfig.npc);
+    for (let i = 0; i < trafficCount; i++) {
       const colors = ['#b57a43', '#477374', '#c0c3bb', '#788b9b', '#7a3d3a', '#d6d2c4'];
       const category = trafficCats[i % trafficCats.length];
       const color = colors[i % colors.length];
       const car = makeVehicleContainer(category, color, 0.84);
-      const lane = [-60, -30, 0, 30, 60][i % 5];
+      const lane = activeRegion === 'city'
+        ? [-60, -30, 0, 30, 60][i % 5]
+        : (i % 2 ? 1 : -1) * (activeRegion === 'highway' ? 2.8 + (i % 3) * 2.8 : 1.5);
       scene.add(car);
       const dir = i % 3 === 2 ? -1 : 1;
-      const initialPosition = initialTrafficPosition(i, lane, dir);
-      car.position.set(initialPosition.x, 0, initialPosition.z);
-      trafficCars.push({ car, lane, phase: i * 21, dir, yieldedX: null });
+      const initialPosition = activeRegion === 'city'
+        ? initialTrafficPosition(i, lane, dir)
+        : { x: getRoadCenter(activeRegion, -95 + i * (190 / Math.max(trafficCount, 1))) + lane, z: -95 + i * (190 / Math.max(trafficCount, 1)) };
+      const pathLane = lane;
+      const pathPhase = activeRegion === 'city' ? cityTrafficPhaseForPosition(initialPosition.x, dir) : i * 21;
+      car.position.set(initialPosition.x, elevationAt(initialPosition.x, initialPosition.z), initialPosition.z);
+      car.rotation.y = activeRegion === 'city' ? (dir > 0 ? -Math.PI / 2 : Math.PI / 2) : (dir > 0 ? Math.PI : 0);
+      car.updateMatrixWorld(true);
+      trafficCars.push({
+        car,
+        lane: pathLane,
+        phase: pathPhase,
+        dir,
+        elapsedMs: 0,
+        startZ: initialPosition.z,
+        stoppedAt: null,
+      });
       scheduleFleetModel(car, category, color, {});
     }
-    const trafficEpoch = performance.now();
     for (const assetId of FLEET_ASSET_IDS) {
       void loadFleetTemplate(assetId).catch((error: unknown) => {
         if (!active || reportedFleetErrors.has(assetId)) return;
@@ -549,15 +668,43 @@ export default function GameWorld({
     }
     const pedestrians: Array<{ group: THREE.Group; base: number; speed: number; phase: number }> = [];
     const pedZ = [6.3, -6.3, 23.7, 36.3, -23.7, -36.3];
-    for (let i = 0; i < 12; i++) {
+    const pedestrianCount = activeRegion === 'city' ? Math.round(12 * qualityConfig.npc) : 0;
+    for (let i = 0; i < pedestrianCount; i++) {
       const person = createPedestrian(i);
-      person.position.set(-50 + i * 9, 0.2, pedZ[i % pedZ.length]);
+      const pedPositionX = activeRegion === 'city' ? -50 + i * 9 : spawn.x + (i % 2 ? -6 : 6);
+      const pedPositionZ = activeRegion === 'city' ? pedZ[i % pedZ.length] : -70 + i * 12;
+      person.position.set(pedPositionX, elevationAt(pedPositionX, pedPositionZ) + 0.2, pedPositionZ);
       scene.add(person);
       pedestrians.push({ group: person, base: -50 + i * 9, speed: 0.7 + (i % 4) * 0.18, phase: i * 1.3 });
     }
 
+    let rainPoints: THREE.Points | null = null;
+    let rainPositions: THREE.BufferAttribute | null = null;
+    if (preferences.weather === 'rain') {
+      const rainCount = quality === 'low' ? 180 : quality === 'medium' ? 430 : 760;
+      const geometry = new THREE.BufferGeometry();
+      const positions = new Float32Array(rainCount * 3);
+      for (let i = 0; i < rainCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 64;
+        positions[i * 3 + 1] = Math.random() * 28;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 64;
+      }
+      rainPositions = new THREE.BufferAttribute(positions, 3);
+      geometry.setAttribute('position', rainPositions);
+      rainPoints = new THREE.Points(
+        geometry,
+        new THREE.PointsMaterial({ color: '#d8e5e5', size: 0.055, transparent: true, opacity: 0.55, depthWrite: false }),
+      );
+      rainPoints.frustumCulled = false;
+      scene.add(rainPoints);
+    }
+
     const keys = new Set<string>();
     const touch = touchControls.current;
+    stopInputRef.current = () => {
+      keys.clear();
+      touch.clear();
+    };
     let velocity = 0;
     let steering = 0;
     let distance = 0;
@@ -565,12 +712,15 @@ export default function GameWorld({
     let lastCrashAt = 0;
     let collisionLatched = false;
     let lastTelemetryAt = 0;
-    let cameraInterior = false;
+    let currentCamera: 'follow' | 'exterior' | 'cockpit' = cameraModeRef.current;
     let lastVelocity = 0;
     let bodyPitch = 0;
     let bodyRoll = 0;
     let animationId = 0;
     let lastFrame = performance.now();
+    let previousNight = false;
+    let nightNow = false;
+    let lastSkyUpdate = 0;
     const playerForward = new THREE.Vector3(0, 0, -1);
 
     const keyDown = (event: KeyboardEvent) => {
@@ -582,26 +732,53 @@ export default function GameWorld({
         event.preventDefault();
       }
       if (contextLost) return;
+      if (!activeRef.current || document.hidden) return;
       const key = event.key.toLowerCase();
       if (key === 'h' && !event.repeat) hornRef.current();
+      if (!event.repeat) void unlockAudio();
       keys.add(key);
       if (key === 'c' && !event.repeat) {
-        cameraInterior = !cameraInterior;
-        setCameraMode(cameraInterior ? 'interior' : 'follow');
+        cycleCamera();
       }
       if (key === 'r' && !event.repeat) {
-        player.position.set(0, 0, -1);
+        player.position.copy(spawn);
         player.rotation.y = 0;
         velocity = 0;
       }
     };
     cameraControlRef.current = () => {
-      cameraInterior = !cameraInterior;
-      setCameraMode(cameraInterior ? 'interior' : 'follow');
+      cycleCamera();
+    };
+    const cycleCamera = () => {
+      currentCamera = currentCamera === 'follow' ? 'exterior' : currentCamera === 'exterior' ? 'cockpit' : 'follow';
+      cameraModeRef.current = currentCamera;
+      setCameraMode(currentCamera);
     };
     const keyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
+    let dragPointer: number | null = null;
+    let previousPointerX = 0;
+    const pointerDown = (event: PointerEvent) => {
+      if (currentCamera !== 'exterior') return;
+      dragPointer = event.pointerId;
+      previousPointerX = event.clientX;
+      renderer.domElement.setPointerCapture(event.pointerId);
+    };
+    const pointerMove = (event: PointerEvent) => {
+      if (dragPointer !== event.pointerId || currentCamera !== 'exterior') return;
+      exteriorOrbit -= (event.clientX - previousPointerX) * 0.008;
+      previousPointerX = event.clientX;
+    };
+    const pointerUp = (event: PointerEvent) => {
+      if (dragPointer !== event.pointerId) return;
+      dragPointer = null;
+      if (renderer.domElement.hasPointerCapture(event.pointerId)) renderer.domElement.releasePointerCapture(event.pointerId);
+    };
     window.addEventListener('keydown', keyDown, { passive: false });
     window.addEventListener('keyup', keyUp);
+    renderer.domElement.addEventListener('pointerdown', pointerDown);
+    renderer.domElement.addEventListener('pointermove', pointerMove);
+    renderer.domElement.addEventListener('pointerup', pointerUp);
+    renderer.domElement.addEventListener('pointercancel', pointerUp);
     const handleContextLost = (event: Event) => {
       event.preventDefault();
       if (contextLost) return;
@@ -610,6 +787,11 @@ export default function GameWorld({
       cancelAnimationFrame(animationId);
       keys.clear();
       touch.clear();
+      engineAudioRef.current?.update(vehicleDynamicsRef.current, {
+        speedKmh: 0, throttle: false, brake: false, active: false,
+        enabled: false, volume: preferencesRef.current.volume,
+      });
+      if (audioContextRef.current?.state === 'running') void audioContextRef.current.suspend();
       speedCallback.current(0);
       setGraphicsLost(true);
       setWebGlFailed(true);
@@ -617,6 +799,22 @@ export default function GameWorld({
       setModelStatus('procedural');
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
+    const pauseWorld = () => {
+      keys.clear();
+      touch.clear();
+      speedCallback.current(0);
+      engineAudioRef.current?.update(vehicleDynamicsRef.current, {
+        speedKmh: 0, throttle: false, brake: false, active: false,
+        enabled: false, volume: preferencesRef.current.volume,
+      });
+      if (audioContextRef.current?.state === 'running') void audioContextRef.current.suspend();
+      lastFrame = performance.now();
+    };
+    const resumeWorld = () => { lastFrame = performance.now(); };
+    const handleVisibility = () => document.hidden ? pauseWorld() : resumeWorld();
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', pauseWorld);
+    window.addEventListener('focus', resumeWorld);
 
     const resizeObserver = new ResizeObserver(() => {
       if (contextLost) return;
@@ -625,7 +823,7 @@ export default function GameWorld({
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualityConfig.pixelRatio));
     });
     resizeObserver.observe(host);
 
@@ -634,24 +832,62 @@ export default function GameWorld({
       animationId = requestAnimationFrame(tick);
       const dt = Math.min((now - lastFrame) / 1000, 0.05);
       lastFrame = now;
+      const signalPhase = ((now / 1000) % 18 + 18) % 18;
+      const signalGreen = signalPhase >= 8 && signalPhase < 16;
       trafficCars.forEach((t) => {
-        const nominal = trafficPositionAt(now - trafficEpoch, t.phase, t.dir, t.lane);
-        const nominalX = nominal.x;
-        const trafficZ = nominal.z;
-        const nearCrossing = Math.abs(player.position.z - trafficZ) < 7.5;
-        if (nearCrossing && Math.abs(nominalX - player.position.x) < 6) {
-          if (t.yieldedX === null) {
-            t.yieldedX = player.position.x + (nominalX < player.position.x ? -4.2 : 4.2);
-          }
-        } else if (!nearCrossing || Math.abs(nominalX - player.position.x) > 8) {
-          t.yieldedX = null;
+        const currentPosition = activeRegion === 'city'
+          ? trafficPositionAt(t.elapsedMs, t.phase, t.dir, t.lane)
+          : {
+              x: getRoadCenter(activeRegion, wrapTrafficZ(t.startZ, t.elapsedMs, t.dir, 8)) + t.lane,
+              z: wrapTrafficZ(t.startZ, t.elapsedMs, t.dir, 8),
+            };
+        const alongGap = activeRegion === 'city'
+          ? t.dir * (player.position.x - currentPosition.x)
+          : t.dir * (player.position.z - currentPosition.z);
+        const acrossGap = activeRegion === 'city'
+          ? Math.abs(player.position.z - currentPosition.z)
+          : Math.abs(player.position.x - currentPosition.x);
+        const playerBlocking = alongGap > 0.2 && alongGap < 8 && acrossGap < 3.8;
+        const motion = activeRegion === 'city'
+          ? advanceCityTraffic(
+              t.elapsedMs,
+              t.stoppedAt,
+              dt,
+              t.phase,
+              t.dir,
+              t.lane,
+              signalGreen,
+              playerBlocking,
+            )
+          : advanceTrafficClock(t.elapsedMs, dt, 8, playerBlocking);
+        t.elapsedMs = motion.elapsedMs;
+        t.stoppedAt = motion.stoppedAt;
+        const position = activeRegion === 'city'
+          ? trafficPositionAt(t.elapsedMs, t.phase, t.dir, t.lane)
+          : {
+              x: getRoadCenter(activeRegion, wrapTrafficZ(t.startZ, t.elapsedMs, t.dir, 8)) + t.lane,
+              z: wrapTrafficZ(t.startZ, t.elapsedMs, t.dir, 8),
+            };
+        t.car.position.set(
+          position.x,
+          activeRegion === 'city' ? 0 : elevationAt(position.x, position.z),
+          position.z,
+        );
+        t.car.rotation.y = activeRegion === 'city'
+          ? (t.dir > 0 ? -Math.PI / 2 : Math.PI / 2)
+          : (t.dir > 0 ? Math.PI : 0);
+        const wheels = t.car.userData.wheels as THREE.Object3D[] | undefined;
+        const wheelRadius = Number(t.car.userData.wheelRadius ?? 0.35);
+        const wheelRoll = trafficWheelRollRadians(motion.movedMeters, wheelRadius, t.dir);
+        wheels?.forEach((wheel) => { wheel.rotation.x += wheelRoll; });
+        const brakeMaterial = t.car.userData.brakeMaterial as THREE.MeshStandardMaterial | null;
+        if (brakeMaterial && 'emissiveIntensity' in brakeMaterial) {
+          const baseline = Number(brakeMaterial.userData.originalEmissiveIntensity ?? 0.3);
+          brakeMaterial.emissiveIntensity = motion.stopped ? Math.max(2.2, baseline) : baseline;
         }
-        t.car.position.set(t.yieldedX ?? nominalX, 0, trafficZ);
-        t.car.rotation.y = t.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
-        for (const wheel of t.car.userData.wheels as THREE.Object3D[]) wheel.rotation.x -= 5 * dt * 2.8;
       });
 
-      if (activeRef.current && fuelRef.current > 0) {
+      if (activeRef.current && !document.hidden && playerModelReady && fuelRef.current > 0) {
         const dynamics = vehicleDynamicsRef.current;
         const throttle =
           keys.has('w') ||
@@ -666,24 +902,16 @@ export default function GameWorld({
           keys.has('d') || keys.has('arrowright') || touch.has('right');
         const handbrake = keys.has(' ');
 
-        if (throttle) {
-          velocity += clamp(30 / dynamics.acceleration, 1.5, 4.2) * dt;
-        }
-        const brakeStrength = 29 + (dynamics.brakesUpgrade ?? 0) * 4;
-        if (brake) velocity -= (velocity > 0 ? brakeStrength : 14) * dt;
-        if (!throttle && !brake) velocity *= Math.max(0, 1 - dt * 0.5);
-        if (handbrake) velocity *= Math.max(0, 1 - dt * 1.4);
-        velocity = clamp(velocity, -8, dynamics.topSpeed / 3.6);
-
-        const steeringInput = Number(right) - Number(left);
-        steering += (steeringInput - steering) * Math.min(dt * 5, 1);
-        const steeringScale = Math.min(1, Math.abs(velocity) / 6);
-        player.rotation.y -=
-          steering *
-          steeringScale *
-          dt *
-          (velocity < 0 ? -1 : 1) *
-          (1.35 + (dynamics.tiresUpgrade ?? 0) * 0.09);
+        const motion = stepVehicleMotion(
+          { velocity, steering },
+          { throttle, brake, left, right, handbrake },
+          dynamics,
+          dt,
+          preferences.weather === 'rain' ? 0.82 : 0,
+        );
+        velocity = motion.velocity;
+        steering = motion.steering;
+        player.rotation.y -= motion.yawRate * dt;
 
         const previous = player.position.clone();
         playerForward.set(0, 0, -1).applyAxisAngle(
@@ -691,13 +919,14 @@ export default function GameWorld({
           player.rotation.y,
         );
         player.position.addScaledVector(playerForward, velocity * dt);
-        player.position.x = clamp(player.position.x, -114, 114);
-        player.position.z = clamp(player.position.z, -114, 114);
+        player.position.x = clamp(player.position.x, -worldBounds, worldBounds);
+        player.position.z = clamp(player.position.z, -worldBounds, worldBounds);
+        player.position.y = elevationAt(player.position.x, player.position.z);
 
         const hitBuilding = obstacles.some((obstacle) => {
           const point = new THREE.Vector3(
             player.position.x,
-            0.8,
+            player.position.y + 0.8,
             player.position.z,
           );
           return obstacle.containsPoint(point);
@@ -726,7 +955,7 @@ export default function GameWorld({
           wheel.rotation.x -= velocity * dt * 2.7;
         }
         if (now - lastTelemetryAt > 220) {
-          speedCallback.current(Math.round(Math.abs(velocity) * 3.6));
+          speedCallback.current(Math.round(velocity * 3.6), throttle);
           lastTelemetryAt = now;
         }
         if (distance >= 350 && now - lastFuelStep > 4500) {
@@ -736,6 +965,14 @@ export default function GameWorld({
         }
       } else {
         velocity *= Math.max(0, 1 - dt * 1.8);
+        engineAudioRef.current?.update(vehicleDynamicsRef.current, {
+          speedKmh: 0,
+          throttle: false,
+          brake: false,
+          active: false,
+          enabled: preferencesRef.current.soundEnabled,
+          volume: preferencesRef.current.volume,
+        });
       }
 
       pedestrians.forEach((p, index) => {
@@ -756,7 +993,7 @@ export default function GameWorld({
         tree.rotation.x = Math.cos(now * 0.0007 + index * 1.7) * 0.01;
       });
 
-      const topMs = vehicleDynamicsRef.current.topSpeed / 3.6;
+      const topMs = getVehicleHandling(vehicleDynamicsRef.current, preferences.weather === 'rain' ? 0.82 : 0).maxSpeedMps;
       const speedRatio = clamp(Math.abs(velocity) / topMs, 0, 1);
       const accel = dt > 0 ? (velocity - lastVelocity) / dt : 0;
       lastVelocity = velocity;
@@ -766,23 +1003,92 @@ export default function GameWorld({
       swayGroup.rotation.x = bodyPitch;
       swayGroup.rotation.z = bodyRoll;
       for (const hub of player.userData.frontHubs as THREE.Object3D[]) hub.rotation.y = -steering * 0.38;
+      const cabin = player.userData.cockpit as THREE.Group | undefined;
+      const steeringWheel = cabin?.userData.steeringWheel as THREE.Object3D | undefined;
+      if (steeringWheel) steeringWheel.rotation.z = -steering * 0.52;
+      const updateCabinTelemetry = cabin?.userData.updateTelemetry as ((rpm: number, speedKmh: number) => void) | undefined;
+      if (updateCabinTelemetry) {
+        const engineTelemetry = getEngineTelemetry(
+          vehicleDynamicsRef.current,
+          velocity * 3.6,
+          keys.has('w') || keys.has('arrowup') || touch.has('throttle'),
+        );
+        updateCabinTelemetry(engineTelemetry.rpm, Math.abs(velocity * 3.6));
+      }
       const proceduralTail = player.userData.tail as THREE.MeshStandardMaterial | undefined;
-      if (proceduralTail) proceduralTail.emissiveIntensity = accel < -2 ? 2.4 : isNight ? 1.1 : 0.45;
+      if (proceduralTail) proceduralTail.emissiveIntensity = accel < -2 ? 2.4 : nightNow ? 1.1 : 0.45;
       const brakeMaterial = player.userData.brakeMaterial as THREE.MeshStandardMaterial | null;
       if (brakeMaterial?.emissive) {
         brakeMaterial.emissiveIntensity =
           accel < -2.3 ? 3.2 : Number(brakeMaterial.userData.originalEmissiveIntensity ?? 0.3);
       }
       const headlightMaterial = player.userData.lamp as THREE.MeshStandardMaterial | null;
-      if (headlightMaterial?.emissive) headlightMaterial.emissiveIntensity = isNight ? 2.4 : 0.2;
+      if (headlightMaterial?.emissive) headlightMaterial.emissiveIntensity = nightNow ? 2.4 : 0.2;
 
-      sun.position.copy(player.position).add(sunOffset);
+      const visualPhase = Math.PI + ((now % 150_000) / 150_000) * Math.PI * 2;
+      const daylight = clamp((Math.sin(visualPhase - Math.PI / 2) + 0.08) * 0.95, 0.035, 1);
+      nightNow = daylight < 0.22;
+      if (now - lastSkyUpdate > 3_000) {
+        skyDome.update(daylight, preferences.weather, visualPhase);
+        lastSkyUpdate = now;
+      }
+      sun.position.copy(player.position).add(new THREE.Vector3(Math.cos(visualPhase) * 52, 12 + daylight * 62, Math.sin(visualPhase) * 44));
+      sun.intensity = (0.12 + daylight * 3.05) * (preferences.weather === 'cloudy' ? 0.66 : preferences.weather === 'fog' ? 0.72 : 1);
+      sun.color.set(nightNow ? '#9fb4e0' : '#ffe9c4');
+      scene.background = new THREE.Color(nightNow ? '#202c3b' : preferences.weather === 'cloudy' ? '#a4a99f' : '#d9d5c4');
+      (scene.fog as THREE.Fog).color.set(preferences.weather === 'fog' ? '#a9b1ad' : nightNow ? '#2a354b' : '#d9d5c4');
+      if (headlightSpot) headlightSpot.intensity = nightNow ? 120 : 0;
+      if (rainPoints && rainPositions) {
+        rainPoints.position.set(player.position.x, player.position.y, player.position.z);
+        const rain = rainPositions.array as Float32Array;
+        for (let i = 0; i < rain.length; i += 3) {
+          rain[i + 1] -= dt * 23;
+          rain[i] += dt * 3.4;
+          if (rain[i + 1] < 0) {
+            rain[i + 1] = 24;
+            rain[i] = (Math.random() - 0.5) * 64;
+            rain[i + 2] = (Math.random() - 0.5) * 64;
+          }
+        }
+        rainPositions.needsUpdate = true;
+      }
+      if (trafficSignals.length) {
+        const signalPhase = Math.floor((now / 1000) % 18);
+        const activeLamp = signalPhase < 8 ? 0 : signalPhase < 16 ? 2 : 1;
+        trafficSignals.forEach((signal) => {
+          const lamps = signal.userData.lamps as THREE.Mesh[];
+          lamps.forEach((lamp, index) => {
+            const material = lamp.material as THREE.MeshStandardMaterial;
+            material.emissiveIntensity = index === activeLamp ? 2.4 : 0.08;
+          });
+        });
+      }
+      if (nightNow !== previousNight) {
+        scene.traverse((object) => {
+          if (!(object instanceof THREE.Mesh)) return;
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach((material) => {
+            if (!(material instanceof THREE.MeshStandardMaterial) || material.emissiveIntensity <= 0) return;
+            material.userData.dayEmissive ??= material.emissiveIntensity;
+            material.emissiveIntensity = nightNow
+              ? Math.max(material.userData.dayEmissive, 1.4)
+              : material.userData.dayEmissive;
+          });
+        });
+        previousNight = nightNow;
+      }
+      if (headlightMaterial?.emissive) headlightMaterial.emissiveIntensity = nightNow ? 2.4 : 0.2;
       sun.target.position.copy(player.position);
       sun.target.updateMatrixWorld();
 
-      if (cameraInterior) {
-        const insideOffset = interiorOffset.clone().applyAxisAngle(yAxis, player.rotation.y);
+      if (currentCamera === 'cockpit' && cockpitAnchor) {
+        const insideOffset = cockpitAnchor.clone().applyAxisAngle(yAxis, player.rotation.y);
         camera.position.copy(player.position).add(insideOffset);
+      } else if (currentCamera === 'exterior') {
+        exteriorOrbit += (Number(keys.has('arrowright')) - Number(keys.has('arrowleft'))) * dt * 0.65;
+        const orbital = new THREE.Vector3(Math.sin(exteriorOrbit) * 6, 2.7, Math.cos(exteriorOrbit) * 6)
+          .applyAxisAngle(yAxis, player.rotation.y);
+        camera.position.lerp(player.position.clone().add(orbital), Math.min(dt * 4, 1));
       } else {
         const rotatedOffset = followCameraOffset
           .clone()
@@ -794,24 +1100,36 @@ export default function GameWorld({
         );
         camera.position.y = Math.max(camera.position.y, 1.3);
       }
-      const targetFov = (cameraInterior ? 66 : 56) + speedRatio * 12;
+      const targetFov = (currentCamera === 'cockpit' ? 78 : currentCamera === 'exterior' ? 54 : 56) + speedRatio * 12;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * Math.min(dt * 3, 1);
         camera.updateProjectionMatrix();
       }
+      const cockpitLookHeight = cockpitAnchor ? cockpitAnchor.y + 0.06 : 0.9;
       const lookTarget = player.position
         .clone()
         .add(
           playerForward
             .clone()
-            .multiplyScalar(cameraInterior ? 8 : 2.2)
-            .add(new THREE.Vector3(0, cameraInterior ? 1.25 : 1.15, 0)),
+            .multiplyScalar(currentCamera === 'cockpit' ? 8 : 2.2)
+            .add(new THREE.Vector3(0, currentCamera === 'cockpit' ? cockpitLookHeight : 1.15, 0)),
         );
-      if (speedRatio > 0.5 && !cameraInterior) {
+      if (currentCamera === 'cockpit') {
+        lookTarget.copy(camera.position).addScaledVector(playerForward, 5);
+        lookTarget.y -= 0.25;
+      } else if (speedRatio > 0.5) {
         lookTarget.y += Math.sin(now * 0.05) * 0.012 * speedRatio;
       }
       camera.lookAt(lookTarget);
       skyDome.group.position.copy(camera.position);
+      engineAudioRef.current?.update(vehicleDynamicsRef.current, {
+        speedKmh: velocity * 3.6,
+        throttle: keys.has('w') || keys.has('arrowup') || touch.has('throttle'),
+        brake: keys.has('s') || keys.has('arrowdown') || touch.has('brake'),
+        active: activeRef.current && !document.hidden && !contextLost,
+        enabled: preferencesRef.current.soundEnabled,
+        volume: preferencesRef.current.volume,
+      });
       try {
         renderer.render(scene, camera);
       } catch (error) {
@@ -828,6 +1146,13 @@ export default function GameWorld({
       resizeObserver.disconnect();
       window.removeEventListener('keydown', keyDown);
       window.removeEventListener('keyup', keyUp);
+      renderer.domElement.removeEventListener('pointerdown', pointerDown);
+      renderer.domElement.removeEventListener('pointermove', pointerMove);
+      renderer.domElement.removeEventListener('pointerup', pointerUp);
+      renderer.domElement.removeEventListener('pointercancel', pointerUp);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', pauseWorld);
+      window.removeEventListener('focus', resumeWorld);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
       fleetInstances.forEach((instance) => disposeFleetVehicle(instance));
       fleetInstances.clear();
@@ -848,10 +1173,10 @@ export default function GameWorld({
       renderer.domElement.remove();
       touch.clear();
       keys.clear();
+      stopInputRef.current = () => {};
     };
   }, [
     retryNonce,
-    day,
     vehicle.color,
     vehicle.id,
     vehicle.category,
@@ -859,6 +1184,12 @@ export default function GameWorld({
     vehicle.tiresUpgrade,
     vehicle.brakesUpgrade,
     vehicle.suspensionUpgrade,
+    vehicle.cosmetics?.wheelStyle,
+    vehicle.cosmetics?.spoiler,
+    vehicle.cosmetics?.bodyKit,
+    preferences.region,
+    preferences.weather,
+    preferences.quality,
   ]);
 
   useEffect(() => {
@@ -868,6 +1199,10 @@ export default function GameWorld({
     if (!context) return;
 
     const keys = new Set<string>();
+    stopInputRef.current = () => {
+      keys.clear();
+      touchControls.current.clear();
+    };
     let velocity = 0;
     let steering = 0;
     let laneOffset = 0;
@@ -881,13 +1216,28 @@ export default function GameWorld({
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
         event.preventDefault();
       }
+      if (!activeRef.current || document.hidden) return;
       if (key === 'h' && !event.repeat) hornRef.current();
+      if (!event.repeat) void unlockAudio();
       keys.add(key);
       if (key === 'r') velocity = 0;
     };
     const keyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
     window.addEventListener('keydown', keyDown, { passive: false });
     window.addEventListener('keyup', keyUp);
+    const pauseFallback = () => {
+      keys.clear();
+      touchControls.current.clear();
+      engineAudioRef.current?.update(vehicleDynamicsRef.current, {
+        speedKmh: 0, throttle: false, brake: false, active: false, enabled: false, volume: preferencesRef.current.volume,
+      });
+      lastFrame = performance.now();
+    };
+    const resumeFallback = () => { lastFrame = performance.now(); };
+    const onFallbackVisibility = () => document.hidden ? pauseFallback() : resumeFallback();
+    document.addEventListener('visibilitychange', onFallbackVisibility);
+    window.addEventListener('blur', pauseFallback);
+    window.addEventListener('focus', resumeFallback);
 
     const drawCar = (
       x: number,
@@ -953,19 +1303,20 @@ export default function GameWorld({
       const brake = keys.has('s') || keys.has('arrowdown') || touchControls.current.has('brake');
       const left = keys.has('a') || keys.has('arrowleft') || touchControls.current.has('left');
       const right = keys.has('d') || keys.has('arrowright') || touchControls.current.has('right');
-      if (activeRef.current && fuelRef.current > 0) {
-        if (throttle) velocity += clamp(30 / vehicle.acceleration, 1.5, 4.2) * dt;
-        const brakeStrength = 22 + (vehicle.brakesUpgrade ?? 0) * 3;
-        if (brake) velocity -= (velocity > 0 ? brakeStrength : 12) * dt;
-        if (!throttle && !brake) velocity *= Math.max(0, 1 - dt * 0.42);
-        velocity = clamp(velocity, -8, vehicle.topSpeed / 3.6);
-        steering +=
-          ((Number(right) - Number(left)) - steering) *
-          Math.min(dt * (4 + (vehicle.tiresUpgrade ?? 0) * 0.25), 1);
+      if (activeRef.current && !document.hidden && fuelRef.current > 0) {
+        const motion = stepVehicleMotion(
+          { velocity, steering },
+          { throttle, brake, left, right, handbrake: keys.has(' ') },
+          vehicleDynamicsRef.current,
+          dt,
+          preferencesRef.current.weather === 'rain' ? 0.82 : 0,
+        );
+        velocity = motion.velocity;
+        steering = motion.steering;
         laneOffset += velocity * dt;
         distance += Math.abs(velocity) * dt;
         if (now - lastTelemetryAt > 220) {
-          speedCallback.current(Math.round(Math.abs(velocity) * 3.6));
+          speedCallback.current(Math.round(velocity * 3.6), throttle);
           lastTelemetryAt = now;
         }
         if (distance >= 350 && now - lastFuelStep > 4500) {
@@ -976,10 +1327,18 @@ export default function GameWorld({
       } else {
         velocity *= Math.max(0, 1 - dt * 1.7);
       }
+      engineAudioRef.current?.update(vehicleDynamicsRef.current, {
+        speedKmh: velocity * 3.6,
+        throttle,
+        brake,
+        active: activeRef.current && !document.hidden,
+        enabled: preferencesRef.current.soundEnabled,
+        volume: preferencesRef.current.volume,
+      });
 
       const horizon = height * 0.4;
       const sky = context.createLinearGradient(0, 0, 0, horizon);
-      const isNight = day % 5 === 0;
+      const isNight = Math.sin((now % 150_000) / 150_000 * Math.PI * 2 - Math.PI / 2) < -0.72;
       sky.addColorStop(0, isNight ? '#172434' : '#92a99f');
       sky.addColorStop(1, isNight ? '#506273' : '#c4c7ae');
       context.fillStyle = sky;
@@ -1081,13 +1440,21 @@ export default function GameWorld({
       cancelAnimationFrame(animationId);
       window.removeEventListener('keydown', keyDown);
       window.removeEventListener('keyup', keyUp);
+      document.removeEventListener('visibilitychange', onFallbackVisibility);
+      window.removeEventListener('blur', pauseFallback);
+      window.removeEventListener('focus', resumeFallback);
       keys.clear();
+      stopInputRef.current = () => {};
+      engineAudioRef.current?.update(vehicleDynamicsRef.current, {
+        speedKmh: 0, throttle: false, brake: false, active: false,
+        enabled: false, volume: preferencesRef.current.volume,
+      });
     };
   }, [
     webGlFailed,
     fallbackEnabled,
     active,
-    day,
+    preferences.weather,
     vehicle.color,
     vehicle.topSpeed,
     vehicle.acceleration,
@@ -1099,6 +1466,7 @@ export default function GameWorld({
     if (graphicsLostRef.current && !fallbackEnabled) return;
     if (pressed) touchControls.current.add(control);
     else touchControls.current.delete(control);
+    if (pressed) void unlockAudio();
   };
 
   return (
@@ -1124,9 +1492,9 @@ export default function GameWorld({
         <div className={`hd-model-status hd-model-${modelStatus === 'error' || fleetProgress.status === 'error' ? 'error' : 'loading'}`} role="status" aria-live="polite">
           <span className="hd-model-status-light" />
           {modelStatus === 'loading' ? (
-            <span>{getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} yükleniyor · geçici araç gövdesi gösteriliyor</span>
+            <span>{getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} hazırlanıyor · gerçek model yüklenene kadar sürüş kilitli</span>
           ) : modelStatus === 'error' ? (
-            <span>{getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} alınamadı · geçici gövde gösteriliyor</span>
+            <span>{getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} alınamadı · sürüş durduruldu</span>
           ) : modelStatus === 'procedural' ? (
             <span>{graphicsLost ? '3D grafik oturumu kesildi · sürüş duraklatıldı' : 'WebGL yok · geçici sürüş görünümü kullanılıyor'}</span>
           ) : (
@@ -1159,11 +1527,7 @@ export default function GameWorld({
         {!webGlFailed && (
           <>
             <button type="button" onClick={() => cameraControlRef.current()} aria-label="Kamera görünümünü değiştir" title="Kamera · C" data-testid="button-camera-mode">
-              {cameraMode === 'follow'
-                ? getFleetAssetIdForProfile(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category]) === 'hypercar'
-                  ? 'KAPUT'
-                  : 'KOKPİT'
-                : 'TAKİP'}
+              {cameraMode === 'follow' ? 'TAKİP' : cameraMode === 'exterior' ? 'DIŞ' : 'KOKPİT'}
             </button>
             <button
               type="button"
@@ -1233,11 +1597,11 @@ export default function GameWorld({
       )}
       <div className="world-location" aria-hidden="true">
         <span className="location-pulse" />
-        İstanbul · Galata çevresi
+        {getRegionLabel(preferences.region)}
       </div>
       <div className="world-car-tag">
         <span className="car-tag-dot" style={{ backgroundColor: vehicle.color }} />
-        <span><strong>{vehicle.name}</strong><small>{modelStatus === 'ready' ? `${getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} · performans: seçili araç` : `${vehicle.category} geçici gövde · performans: seçili araç`}</small></span>
+        <span><strong>{vehicle.name}</strong><small>{modelStatus === 'ready' ? `${getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} · gerçek 3D model` : `${vehicle.category} · model hazırlanıyor`}</small></span>
       </div>
       <div className="touch-controls" aria-label="Dokunmatik sürüş kontrolleri">
         <div className="touch-steering">

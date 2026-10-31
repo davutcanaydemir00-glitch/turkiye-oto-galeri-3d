@@ -50,6 +50,11 @@ export type VehicleVisualProfile =
   | 'hypercar-track';
 
 export type UpgradeKind = 'engine' | 'tires' | 'brakes' | 'suspension';
+export type VehicleCosmetics = {
+  wheelStyle?: 'alloy' | 'sport' | 'offroad';
+  spoiler?: 'none' | 'touring' | 'track';
+  bodyKit?: 'none' | 'street' | 'track';
+};
 export type RepairPart =
   | 'engine'
   | 'oil'
@@ -141,6 +146,7 @@ export type Vehicle = {
   tiresUpgrade?: number;
   brakesUpgrade?: number;
   suspensionUpgrade?: number;
+  cosmetics?: VehicleCosmetics;
   modValue?: number;
   partHealth?: Record<RepairPart, number>;
 };
@@ -563,6 +569,17 @@ export function normalizeVehicle(car: Vehicle): Vehicle {
       typeof car.modValue === 'number' && Number.isFinite(car.modValue)
         ? Math.max(0, car.modValue)
         : 0,
+    cosmetics: {
+      wheelStyle: car.cosmetics?.wheelStyle === 'sport' || car.cosmetics?.wheelStyle === 'offroad'
+        ? car.cosmetics.wheelStyle
+        : 'alloy',
+      spoiler: car.cosmetics?.spoiler === 'touring' || car.cosmetics?.spoiler === 'track'
+        ? car.cosmetics.spoiler
+        : 'none',
+      bodyKit: car.cosmetics?.bodyKit === 'street' || car.cosmetics?.bodyKit === 'track'
+        ? car.cosmetics.bodyKit
+        : 'none',
+    },
   };
 }
 

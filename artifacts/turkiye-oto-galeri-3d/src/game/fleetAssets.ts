@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEFAULT_VISUAL_PROFILE } from './types';
-import type { VehicleClass, VehicleVisualProfile } from './types';
+import type { VehicleClass, VehicleCosmetics, VehicleVisualProfile } from './types';
 import { loadCachedAsset } from './realismAssets';
 import { addFleetTrimKit, getDefaultFleetProfile, getFleetProfile } from './fleetProfiles';
 import type { FleetAssetId } from './fleetProfiles';
+import { resolveCabinProfile } from './vehicleCabin';
+import type { CabinProfile } from './vehicleCabin';
 
 export type { FleetAssetId } from './fleetProfiles';
 
@@ -74,6 +76,8 @@ type FleetTemplate = {
   body: GeometryPart[];
   wheels: WheelTemplate[];
   size: THREE.Vector3;
+  interiorPresent: boolean;
+  cabinProfile: CabinProfile;
 };
 
 export type FleetInstance = THREE.Group & {
@@ -91,6 +95,7 @@ export type FleetInstance = THREE.Group & {
     visualProfile: VehicleVisualProfile;
     trimFeatureCount: number;
     isFleetInstance: true;
+    cabinProfile: CabinProfile;
   };
 };
 
@@ -332,6 +337,12 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
   source.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
+    // Architectural light-blocking shells are not physical car surfaces.
+    // Keeping them makes an otherwise correctly fitted cockpit look through a wall.
+    if (materials.every((material) => /^(?:light[_ -]?)?blockers?(?:[._ ]\d+)?$/i.test(material.name.trim()))) {
+      object.visible = false;
+      return;
+    }
     for (const material of materials) {
       if (preparedMaterials.has(material)) continue;
       preparedMaterials.add(material);
@@ -339,6 +350,14 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
       if (material instanceof THREE.MeshPhysicalMaterial && material.transmission > 0) {
         material.transmission = 0;
         material.thickness = 0;
+      }
+      if (id === 'hypercar' && /^(?:glazing)?material\.002$/i.test(material.name.trim())) {
+        // This source mesh is the panoramic canopy, not repaintable bodywork.
+        material.transparent = true;
+        material.opacity = 0.18;
+        material.depthWrite = false;
+        material.roughness = 0.2;
+        material.metalness = 0.14;
       }
       if (/glass|window|glazing/i.test(material.name)) {
         material.transparent = true;
@@ -373,6 +392,17 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
   normalizer.scale.setScalar(factor);
   normalizer.position.set(-center.x * factor, -bounds.min.y * factor, -center.z * factor);
   normalizer.updateMatrixWorld(true);
+  const glazingBounds = new THREE.Box3().makeEmpty();
+  const hypercarCanopyBounds = new THREE.Box3().makeEmpty();
+  records.forEach((record) => {
+    record.mesh.updateWorldMatrix(true, false);
+    const normalizedBounds = new THREE.Box3().setFromObject(record.mesh);
+    const searchable = `${record.name} ${record.materialNames.join(' ')}`.toLowerCase();
+    if (/glass|window|glazing/.test(searchable)) glazingBounds.union(normalizedBounds);
+    if (id === 'hypercar' && record.materialNames.some((name) => /^(?:glazing)?material\.002$/i.test(name.trim()))) {
+      hypercarCanopyBounds.union(normalizedBounds);
+    }
+  });
   const tires = sourceWheelCenters
     .map((point) => point.applyMatrix4(normalizer.matrixWorld));
   const sortedTires = tires.sort((a, b) => a.z - b.z);
@@ -441,8 +471,9 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
       if (part.geometry.boundingBox) minimumY = Math.min(minimumY, part.geometry.boundingBox.min.y + wheel.position.y);
     });
   });
+  let groundCorrection = 0;
   if (Number.isFinite(minimumY)) {
-    const groundCorrection = -minimumY;
+    groundCorrection = -minimumY;
     body.forEach((part) => {
       part.geometry.translate(0, groundCorrection, 0);
       part.geometry.computeBoundingBox();
@@ -450,6 +481,11 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
     });
     wheels.forEach((wheel) => { wheel.position.y += groundCorrection; });
   }
+  if (!glazingBounds.isEmpty()) glazingBounds.translate(new THREE.Vector3(0, groundCorrection, 0));
+  if (!hypercarCanopyBounds.isEmpty()) hypercarCanopyBounds.translate(new THREE.Vector3(0, groundCorrection, 0));
+  const size = new THREE.Vector3(extent.x * factor, extent.y * factor, extent.z * factor);
+  const actualGlazing = id === 'hypercar' && !hypercarCanopyBounds.isEmpty() ? hypercarCanopyBounds : glazingBounds;
+  const cabinProfile = resolveCabinProfile(id, size.x, size.y, size.z, actualGlazing);
   normalizer.remove(source);
   source.traverse((object) => {
     if (object instanceof THREE.Mesh) object.geometry.dispose();
@@ -458,7 +494,10 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
     id,
     body,
     wheels,
-    size: new THREE.Vector3(extent.x * factor, extent.y * factor, extent.z * factor),
+    size,
+    interiorPresent: records.some(({ name, materialNames }) =>
+      /seat|dashboard|steering|cockpit|interior|instrument.?panel/i.test(`${name} ${materialNames.join(' ')}`)),
+    cabinProfile,
   };
 }
 
@@ -563,6 +602,7 @@ export function createFleetVehicle(
     tiresUpgrade?: number;
     brakeUpgrade?: number;
     visualProfile?: VehicleVisualProfile;
+    cosmetics?: VehicleCosmetics;
   } = {},
 ) {
   const templatePromise = templatePromises.get(id);
@@ -585,10 +625,57 @@ export function createFleetVehicle(
     }
     body.position.y = Math.max(0, options.suspensionUpgrade ?? 0) * .035;
     const trimFeatureCount = addFleetTrimKit(body, profile, template.size, owned);
+    const cosmetics = options.cosmetics;
+    const spoilerStyle = cosmetics?.spoiler ?? 'none';
+    if (spoilerStyle !== 'none') {
+      const spoilerMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.12 });
+      owned.add(spoilerMaterial);
+      const spoilerWidth = template.size.x * (spoilerStyle === 'track' ? 0.72 : 0.58);
+      const rearZ = template.size.z * 0.4;
+      const spoilerGeo = new THREE.BoxGeometry(spoilerWidth, 0.09, 0.24);
+      ownedGeometries.add(spoilerGeo);
+      const spoiler = new THREE.Mesh(spoilerGeo, spoilerMaterial);
+      spoiler.position.set(0, template.size.y * 0.77, rearZ);
+      spoiler.castShadow = true;
+      body.add(spoiler);
+      for (const x of [-spoilerWidth * 0.34, spoilerWidth * 0.34]) {
+        const supportGeo = new THREE.BoxGeometry(0.055, 0.24, 0.055);
+        ownedGeometries.add(supportGeo);
+        const support = new THREE.Mesh(supportGeo, spoilerMaterial);
+        support.position.set(x, template.size.y * 0.68, rearZ - 0.025);
+        body.add(support);
+      }
+    }
+    const bodyKit = cosmetics?.bodyKit ?? 'none';
+    if (bodyKit !== 'none') {
+      const kitMaterial = new THREE.MeshStandardMaterial({
+        color: bodyKit === 'track' ? '#303638' : color,
+        roughness: 0.42,
+        metalness: 0.08,
+      });
+      owned.add(kitMaterial);
+      const lipGeo = new THREE.BoxGeometry(template.size.x * 0.77, 0.09, 0.3);
+      ownedGeometries.add(lipGeo);
+      const lip = new THREE.Mesh(lipGeo, kitMaterial);
+      lip.position.set(0, 0.16, -template.size.z * 0.47);
+      lip.castShadow = true;
+      body.add(lip);
+      for (const side of [-1, 1]) {
+        const skirtGeo = new THREE.BoxGeometry(0.09, 0.13, template.size.z * 0.55);
+        ownedGeometries.add(skirtGeo);
+        const skirt = new THREE.Mesh(skirtGeo, kitMaterial);
+        skirt.position.set(side * template.size.x * 0.43, 0.2, 0);
+        skirt.castShadow = true;
+        body.add(skirt);
+      }
+    }
     vehicle.add(body);
     const wheels: THREE.Object3D[] = [];
     const frontHubs: THREE.Object3D[] = [];
-    const tireScale = profileData.wheelScale * (1 + Math.max(0, Math.min(3, options.tiresUpgrade ?? 0)) * .012);
+    const wheelStyle = cosmetics?.wheelStyle ?? 'alloy';
+    const tireScale = profileData.wheelScale
+      * (1 + Math.max(0, Math.min(3, options.tiresUpgrade ?? 0)) * .012)
+      * (wheelStyle === 'offroad' ? 1.075 : wheelStyle === 'sport' ? 0.99 : 1);
     for (const wheel of template.wheels) {
       const steering = new THREE.Group();
       steering.position.copy(wheel.position);
@@ -602,11 +689,49 @@ export function createFleetVehicle(
       for (const part of wheel.spin) {
         addPart(spin, part, cloneMaterial(part.material, part.role, color, owned, paintMaterials, handles));
       }
+      if (wheelStyle !== 'alloy') {
+        const rimMaterial = new THREE.MeshStandardMaterial({
+          color: wheelStyle === 'sport' ? '#b3b8b6' : '#9a9b91',
+          metalness: 0.82,
+          roughness: 0.28,
+        });
+        owned.add(rimMaterial);
+        const rimRadius = wheelStyle === 'sport' ? 0.205 : 0.19;
+        for (const side of [-1, 1]) {
+          const rimGeo = new THREE.TorusGeometry(rimRadius, 0.018, 6, 20);
+          ownedGeometries.add(rimGeo);
+          const rim = new THREE.Mesh(rimGeo, rimMaterial);
+          rim.rotation.y = Math.PI / 2;
+          rim.position.x = side * 0.12;
+          rim.castShadow = true;
+          spin.add(rim);
+        }
+      }
       wheels.push(spin);
       if (wheel.isFront) frontHubs.push(steering);
     }
+    if (!handles.brake) {
+      const brakeFallback = new THREE.MeshStandardMaterial({
+        color: '#d8b8b0',
+        emissive: '#e52c24',
+        emissiveIntensity: 0.28,
+        roughness: 0.34,
+      });
+      brakeFallback.userData.originalEmissiveIntensity = brakeFallback.emissiveIntensity;
+      owned.add(brakeFallback);
+      const lampGeometry = new THREE.BoxGeometry(0.2, 0.12, 0.06);
+      ownedGeometries.add(lampGeometry);
+      for (const side of [-1, 1]) {
+        const lamp = new THREE.Mesh(lampGeometry, brakeFallback);
+        lamp.position.set(side * template.size.x * 0.29, Math.max(0.34, template.size.y * 0.38), template.size.z * 0.48);
+        body.add(lamp);
+      }
+      handles.brake = brakeFallback;
+      handles.tail = brakeFallback;
+    }
     vehicle.userData = {
       wheels,
+      wheelRadius: Math.max(0.24, Math.min(0.52, template.size.y * 0.24 * tireScale)),
       frontHubs,
       sway: body,
       paintMaterials,
@@ -619,6 +744,8 @@ export function createFleetVehicle(
       visualProfile: profile,
       trimFeatureCount,
       isFleetInstance: true,
+      interiorPresent: template.interiorPresent,
+      cabinProfile: template.cabinProfile,
       brakeUpgrade: options.brakeUpgrade ?? 0,
     };
     return vehicle;

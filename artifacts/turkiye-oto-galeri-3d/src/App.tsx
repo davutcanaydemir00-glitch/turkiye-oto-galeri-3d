@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import GameHud from '@/components/GameHud';
 import GameWorld from '@/game/GameWorld';
 import '@/game/game-app.css';
+import { readWorldPreferences, writeWorldPreferences } from '@/game/worldPreferences';
+import type { WorldPreferences } from '@/game/worldPreferences';
 import {
   formatLira,
   getDailyLedger,
@@ -61,10 +63,12 @@ function App() {
       : 'menu',
   );
   const [speed, setSpeed] = useState(0);
+  const [throttle, setThrottle] = useState(false);
   const [notice, setNotice] = useState('');
   const [saveWarning, setSaveWarning] = useState(storedSaveIsBroken);
   const [hasExistingSave, setHasExistingSave] = useState(storedSaveIsValid);
   const [paused, setPaused] = useState(false);
+  const [worldPreferences, setWorldPreferences] = useState<WorldPreferences>(readWorldPreferences);
   const vehicle = useMemo(
     () =>
       save.ownedCars.find((car) => car.id === save.activeVehicleId) ??
@@ -223,7 +227,7 @@ function App() {
         ...current,
         money: current.money - cost,
         ownedCars: current.ownedCars.map((item) =>
-          item.id === id ? { ...item, color } : item,
+          item.id === id ? { ...item, color, modValue: (item.modValue ?? 0) + cost } : item,
         ),
       };
     });
@@ -271,6 +275,47 @@ function App() {
     setNotice(
       `${car.name} için ${kind === 'engine' ? 'motor' : kind === 'tires' ? 'lastik ve jant' : kind === 'brakes' ? 'fren' : 'süspansiyon'} yükseltmesi yapıldı. ${formatLira(cost)} ödendi.`,
     );
+  };
+
+  const modifyCosmetic = (
+    id: string,
+    key: 'wheelStyle' | 'spoiler' | 'bodyKit',
+    value: 'alloy' | 'sport' | 'offroad' | 'none' | 'touring' | 'track' | 'street',
+  ) => {
+    const cost = key === 'wheelStyle'
+      ? value === 'sport' ? 18_000 : value === 'offroad' ? 24_000 : 0
+      : key === 'spoiler'
+        ? value === 'touring' ? 16_000 : value === 'track' ? 28_000 : 0
+        : value === 'street' ? 22_000 : value === 'track' ? 38_000 : 0;
+    if (cost > 0 && !window.confirm(`${formatLira(cost)} karşılığında bu modifiye satın alınsın mı?`)) return;
+    setSave((current) => {
+      const car = current.ownedCars.find((item) => item.id === id);
+      if (!car) return current;
+      if (car.cosmetics?.[key] === value) {
+        setNotice('Bu donanım araçta zaten takılı.');
+        return current;
+      }
+      if (current.money < cost) {
+        setNotice(`Bu modifiye için ${formatLira(cost)} gerekiyor.`);
+        return current;
+      }
+      setNotice(cost ? `${car.name} donatıldı. ${formatLira(cost)} ödendi.` : `${car.name} üzerindeki parça söküldü.`);
+      return {
+        ...current,
+        money: current.money - cost,
+        ownedCars: current.ownedCars.map((item) => item.id === id
+          ? { ...item, cosmetics: { ...item.cosmetics, [key]: value }, modValue: (item.modValue ?? 0) + cost }
+          : item),
+      };
+    });
+  };
+
+  const changeWorldPreferences = (update: Partial<WorldPreferences>) => {
+    setWorldPreferences((current) => {
+      const next = { ...current, ...update };
+      writeWorldPreferences(next);
+      return next;
+    });
   };
 
   const buyPart = (part: RepairPart) => {
@@ -572,13 +617,17 @@ function App() {
     setScreen('drive');
     setPaused(false);
     setSpeed(0);
+    setThrottle(false);
     setNotice('Yeni oyun başladı. Başlangıç bakiyen 500.000 ₺.');
   };
 
   const navigate = (target: GameScreen) => {
     setScreen(target);
     setPaused(false);
-    if (target !== 'drive') setSpeed(0);
+    if (target !== 'drive') {
+      setSpeed(0);
+      setThrottle(false);
+    }
   };
 
   const vehicleValue = getVehicleValue(vehicle);
@@ -591,6 +640,7 @@ function App() {
         money={save.money}
         day={save.day}
         speed={speed}
+        throttle={throttle}
         fuel={vehicle.fuel}
         condition={vehicle.condition}
         vehicleName={vehicle.name}
@@ -616,6 +666,9 @@ function App() {
         partsInventory={save.partsInventory}
         onPaint={paintCar}
         onUpgrade={upgradeCar}
+        onCosmetic={modifyCosmetic}
+        worldPreferences={worldPreferences}
+        onWorldPreferences={changeWorldPreferences}
         onRefuel={refuel}
         onNextDay={nextDay}
         onNewGame={startNewGame}
@@ -623,6 +676,7 @@ function App() {
         onPause={() => {
           setPaused((value) => !value);
           setSpeed(0);
+          setThrottle(false);
         }}
         hasExistingSave={hasExistingSave}
         paused={paused}
@@ -632,7 +686,11 @@ function App() {
           vehicle={vehicle}
           active={screen === 'drive' && !paused}
           day={save.day}
-          onSpeed={setSpeed}
+          preferences={worldPreferences}
+          onSpeed={(value, inputThrottle = false) => {
+            setSpeed(value);
+            setThrottle(inputThrottle);
+          }}
           onFuelUse={useFuel}
           onCrash={() => {
             updateVehicle(vehicle.id, (car) => ({
@@ -647,11 +705,6 @@ function App() {
           }}
         />
       </GameHud>
-      {screen === 'settings' && (
-        <div className="local-save-note" role="note" data-testid="text-local-save-note">
-          Kayıt bu cihazda tutulur; farklı cihazlarla otomatik eşitlenmez.
-        </div>
-      )}
       {notice && (
         <div className="game-notice" role="status" data-testid="status-notice">
           {notice}

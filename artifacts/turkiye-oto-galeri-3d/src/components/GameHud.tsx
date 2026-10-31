@@ -54,6 +54,8 @@ import type {
 import './game-hud.css';
 import VehiclePreview from './VehiclePreview';
 import { getFleetProfileLabel } from '@/game/fleetAssets';
+import type { WorldPreferences, WorldRegion, WeatherMode, GraphicsQuality } from '@/game/worldPreferences';
+import { getEngineTelemetry } from '@/game/vehicleDynamics';
 
 type Screen =
   | 'menu'
@@ -89,6 +91,7 @@ type Vehicle = {
   brakesUpgrade?: number;
   suspensionUpgrade?: number;
   partHealth?: Record<RepairPart, number>;
+  cosmetics?: { wheelStyle?: 'alloy' | 'sport' | 'offroad'; spoiler?: 'none' | 'touring' | 'track'; bodyKit?: 'none' | 'street' | 'track' };
 };
 
 type GameHudProps = {
@@ -96,6 +99,7 @@ type GameHudProps = {
   money: number;
   day: number;
   speed: number;
+  throttle: boolean;
   fuel: number;
   condition: number;
   vehicleName: string;
@@ -121,6 +125,9 @@ type GameHudProps = {
   onHireEmployee: (role: StaffRole) => void;
   onPaint: (id: string, color: string) => void;
   onUpgrade: (id: string, kind: UpgradeKind) => void;
+  onCosmetic: (id: string, key: 'wheelStyle' | 'spoiler' | 'bodyKit', value: 'alloy' | 'sport' | 'offroad' | 'none' | 'touring' | 'track' | 'street') => void;
+  worldPreferences: WorldPreferences;
+  onWorldPreferences: (update: Partial<WorldPreferences>) => void;
   onRefuel: () => void;
   onNextDay: () => void;
   onNewGame: () => void;
@@ -214,7 +221,7 @@ function VehicleCard({
       <div className="vehicle-card-art">
         <div className="vehicle-art-grid" />
         <span className="vehicle-category">{vehicle.category}</span>
-        <VehiclePreview category={vehicle.category} visualProfile={vehicle.visualProfile} color={vehicle.color} label={vehicle.name} id={vehicle.id} />
+        <VehiclePreview category={vehicle.category} visualProfile={vehicle.visualProfile} color={vehicle.color} label={vehicle.name} id={vehicle.id} cosmetics={vehicle.cosmetics} />
         <div className="vehicle-color-chip" style={{ backgroundColor: vehicle.color }} />
       </div>
       <div className="vehicle-card-body">
@@ -246,6 +253,7 @@ export default function GameHud({
   money,
   day,
   speed,
+  throttle,
   fuel,
   condition,
   vehicleName,
@@ -271,6 +279,9 @@ export default function GameHud({
   onHireEmployee,
   onPaint,
   onUpgrade,
+  onCosmetic,
+  worldPreferences,
+  onWorldPreferences,
   onRefuel,
   onNextDay,
   onNewGame,
@@ -291,7 +302,13 @@ export default function GameHud({
   const [offerResult, setOfferResult] = useState<NegotiationResult | null>(null);
   const selectedCar = ownedCars.find((car) => car.id === selectedCarId) ?? ownedCars[0];
   const negotiatingCar = marketCars.find((car) => car.id === negotiatingCarId);
-  const title = screenTitles[screen];
+  const regionNames: Record<WorldRegion, string> = { city: 'İstanbul · Şehir', village: 'Safranbolu · Köy', mountain: 'Kaçkarlar · Dağ yolu', highway: 'Anadolu · Otoyol' };
+  const weatherNames: Record<WeatherMode, string> = { clear: 'Açık', cloudy: 'Bulutlu', rain: 'Yağmur', fog: 'Sis' };
+  const title = screen === 'drive'
+    ? { eyebrow: `${regionNames[worldPreferences.region]} · ${weatherNames[worldPreferences.weather]}`, title: 'Yola çık.', detail: 'Bölge, yol yüzeyi ve hava koşulları sürüş hissini değiştirir.' }
+    : screen === 'map'
+      ? { eyebrow: 'BÖLGE SEÇİMİ · DÖRT AYRI SÜRÜŞ SAHNESİ', title: 'Rotanı seç.', detail: 'Şehir, köy, dağ geçidi ve otoyol arasında istediğin an geç.' }
+      : screenTitles[screen];
   const filteredCars = useMemo(
     () => marketCars.filter((car) =>
       car.name.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR')) &&
@@ -301,8 +318,12 @@ export default function GameHud({
   const totalWorth = ownedCars.reduce((sum, car) => sum + getVehicleValue(car), 0);
   const dailyLedger = getDailyLedger(galleryLevel, employees);
   const staffLimits: Record<StaffRole, number> = { sales: 5, mechanic: 5, manager: 2 };
-  const rpm = Math.round(Math.min(6_500, 800 + Math.max(0, speed) * 34));
-  const gear = speed < 1 ? 'N' : speed < 25 ? '1' : speed < 50 ? '2' : speed < 85 ? '3' : speed < 120 ? '4' : '5';
+  const drivingCar = ownedCars.find((car) => car.id === activeVehicleId) ?? selectedCar;
+  const engineTelemetry = drivingCar
+    ? getEngineTelemetry(drivingCar as Parameters<typeof getEngineTelemetry>[0], speed, throttle)
+    : { rpm: 0, gear: 0 };
+  const rpm = engineTelemetry.rpm;
+  const gear = engineTelemetry.gear < 0 ? 'R' : engineTelemetry.gear === 0 ? 'N' : String(engineTelemetry.gear);
 
   useEffect(() => {
     setSelectedCarId(activeVehicleId);
@@ -332,7 +353,7 @@ export default function GameHud({
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="side-weather"><span className="live-dot" /> İSTANBUL <span>·</span> AÇIK HAVA</div>
+          <div className="side-weather"><span className="live-dot" /> {regionNames[worldPreferences.region]} <span>·</span> {weatherNames[worldPreferences.weather].toLocaleUpperCase('tr-TR')}</div>
           <div className="sidebar-hint"><span>OYUN GÜNÜ</span><strong>{String(day).padStart(2, '0')}</strong></div>
         </div>
       </aside>
@@ -340,7 +361,7 @@ export default function GameHud({
       <div className="hud-main">
         <header className="hud-topbar">
           <div className="mobile-brand"><CarFront size={19} /><strong>TÜRKİYE OTO</strong></div>
-          <div className="topbar-location"><MapPin size={15} /><span>İstanbul, Türkiye</span><i /></div>
+          <div className="topbar-location"><MapPin size={15} /><span>{regionNames[worldPreferences.region]}, Türkiye</span><i /></div>
           <div className="topbar-meta">
             <div className="topbar-stat"><CalendarDays size={16} /><span>GÜN <strong>{day}</strong></span></div>
             <div className="topbar-stat topbar-cash"><Banknote size={17} /><span><strong>{moneyText(money)} ₺</strong></span></div>
@@ -378,10 +399,10 @@ export default function GameHud({
           {screen === 'drive' && (
             <section className="drive-layout">
               <div className="drive-scene" data-testid="world-scene">
-                <div className="scene-skyline"><span>GALATA</span><span>İSTANBUL</span></div>
+                <div className="scene-skyline"><span>{worldPreferences.region === 'city' ? 'GALATA' : worldPreferences.region === 'village' ? 'SAFRANBOLU' : worldPreferences.region === 'mountain' ? 'KAÇKARLAR' : 'ANADOLU'}</span><span>{regionNames[worldPreferences.region].toLocaleUpperCase('tr-TR')}</span></div>
                 <div className="scene-vignette" />
                 <div className="scene-content">{children}</div>
-                <div className="scene-topline"><span className="scene-live"><i /> CANLI SÜRÜŞ</span><span>34° 58′ 12″ N&nbsp; · &nbsp;29° 01′ 44″ E</span></div>
+                <div className="scene-topline"><span className="scene-live"><i /> CANLI SÜRÜŞ</span><span>{weatherNames[worldPreferences.weather].toLocaleUpperCase('tr-TR')} · GÖRSEL ZAMAN AKIYOR</span></div>
                 <button className="game-pause-button" onClick={onPause} data-testid="button-pause-game" aria-label={paused ? 'Oyuna devam et' : 'Oyunu duraklat'}>{paused ? <Play size={15} /> : <Pause size={15} />}</button>
                 {paused && <div className="game-pause-overlay" data-testid="game-pause-overlay"><span className="section-kicker">OYUN DURAKLATILDI</span><strong>Mola ver.</strong><button className="button button-primary" onClick={onPause} data-testid="button-resume-game"><Play size={15} /> Devam et</button><button className="button button-outline" onClick={() => onNavigate('menu')} data-testid="button-pause-menu"><House size={15} /> Ana menü</button></div>}
                 <div className="drive-car-label"><span className="drive-car-icon"><CarFront size={19} /></span><span><small>AKTİF ARAÇ</small><strong>{vehicleName}</strong></span></div>
@@ -521,7 +542,7 @@ export default function GameHud({
               <div className="service-main">
                 <div className="service-status-card">
                   <div className="service-car-icon">
-                    <VehiclePreview category={selectedCar?.category ?? 'Sedan'} visualProfile={selectedCar?.visualProfile} color={selectedCar?.color ?? '#648479'} label={selectedCar?.name ?? vehicleName} id={`service-${selectedCar?.id ?? 'active'}`} />
+                    <VehiclePreview category={selectedCar?.category ?? 'Sedan'} visualProfile={selectedCar?.visualProfile} color={selectedCar?.color ?? '#648479'} label={selectedCar?.name ?? vehicleName} id={`service-${selectedCar?.id ?? 'active'}`} cosmetics={selectedCar?.cosmetics} />
                   </div>
                   <div className="service-car-info"><span className="section-kicker">AKTİF ARAÇ</span><h2>{vehicleName}</h2><span>Güvenli sürüş için aracını hazır tut.</span></div>
                   <div className="service-state"><span className="live-dot" /> SERVİSE HAZIR</div>
@@ -592,7 +613,7 @@ export default function GameHud({
                 <div className="preview-topline"><span className="section-kicker">BOYA ATÖLYESİ</span><span><Sparkles size={14} /> KENDİ TARZIN</span></div>
                 <div className="preview-vehicle" style={{ '--paint-color': selectedColor } as CSSProperties}>
                   <div className="preview-car-glow" />
-                  <VehiclePreview category={selectedCar?.category ?? 'Sedan'} visualProfile={selectedCar?.visualProfile} color={selectedColor} label={selectedCar?.name ?? vehicleName} id={`customize-${selectedCar?.id ?? 'active'}-${selectedColor.slice(1)}`} />
+                  <VehiclePreview category={selectedCar?.category ?? 'Sedan'} visualProfile={selectedCar?.visualProfile} color={selectedColor} label={selectedCar?.name ?? vehicleName} id={`customize-${selectedCar?.id ?? 'active'}-${selectedColor.slice(1)}`} cosmetics={selectedCar?.cosmetics} />
                   <span>{selectedCar?.name ?? vehicleName}</span>
                 </div>
                 <div className="preview-foot"><span>RENK ÖNİZLEMESİ</span><span className="selected-color-name">{paintOptions.find((color) => color.value === selectedColor)?.name}</span></div>
@@ -637,6 +658,11 @@ export default function GameHud({
                         </article>
                       );
                     })}
+                  </div>
+                  <div className="cosmetic-options" data-testid="cosmetic-options">
+                    <div><strong>Jant stili</strong><small>Gerçek tekerlek donanımı</small><select aria-label="Jant stili" value={selectedCar?.cosmetics?.wheelStyle ?? 'alloy'} disabled={!selectedCar} onChange={(event) => selectedCar && onCosmetic(selectedCar.id, 'wheelStyle', event.target.value as 'alloy' | 'sport' | 'offroad')} data-testid="select-cosmetic-wheel"><option value="alloy">Alaşım · standart</option><option value="sport">Spor jant · 18.000 ₺</option><option value="offroad">Arazi jantı · 24.000 ₺</option></select></div>
+                    <div><strong>Spoiler</strong><small>Bagaj üstü gerçek parça</small><select aria-label="Spoiler" value={selectedCar?.cosmetics?.spoiler ?? 'none'} disabled={!selectedCar} onChange={(event) => selectedCar && onCosmetic(selectedCar.id, 'spoiler', event.target.value as 'none' | 'touring' | 'track')} data-testid="select-cosmetic-spoiler"><option value="none">Yok</option><option value="touring">Touring · 16.000 ₺</option><option value="track">Pist · 28.000 ₺</option></select></div>
+                    <div><strong>Gövde kiti</strong><small>Ön/yan etek ve tampon eklentisi</small><select aria-label="Gövde kiti" value={selectedCar?.cosmetics?.bodyKit ?? 'none'} disabled={!selectedCar} onChange={(event) => selectedCar && onCosmetic(selectedCar.id, 'bodyKit', event.target.value as 'none' | 'street' | 'track')} data-testid="select-cosmetic-bodykit"><option value="none">Standart gövde</option><option value="street">Sokak kiti · 22.000 ₺</option><option value="track">Pist kiti · 38.000 ₺</option></select></div>
                   </div>
                 </section>
                 <div className="customize-disclaimer"><Shield size={15} /> Görünüm değişikliği seçilen araca uygulanır.</div>
@@ -702,7 +728,10 @@ export default function GameHud({
                 <div className="map-marker marker-gallery"><Warehouse size={17} /><span>GALERİN</span></div><div className="map-marker marker-player"><span className="player-dot" /><span>KONUMUN</span></div><div className="map-compass"><ArrowUpRight size={20} /><span>K</span></div>
                 <div className="map-legend"><span><i className="legend-gallery" /> Galerin</span><span><i className="legend-market" /> Araç pazarı</span><span><i className="legend-you" /> Konumun</span></div>
               </div>
-              <aside className="map-aside"><span className="section-kicker">ŞEHİRDE BİR GÜN</span><h2>Rotanı seç.</h2><p>İstanbul'un iki yakasında seni bekleyen noktalar.</p>
+              <aside className="map-aside"><span className="section-kicker">DÖRT AYRI SÜRÜŞ BÖLGESİ</span><h2>Rotanı seç.</h2><p>Bölge değişimi galeri bakiyeni, araçlarını ve oyun gününü etkilemez.</p>
+                <div className="region-selector" role="group" aria-label="Sürüş bölgesi">
+                  {(['city', 'village', 'mountain', 'highway'] as WorldRegion[]).map((region) => <button type="button" key={region} className={worldPreferences.region === region ? 'region-choice region-choice-active' : 'region-choice'} aria-pressed={worldPreferences.region === region} onClick={() => onWorldPreferences({ region })} data-testid={`button-region-${region}`}><strong>{regionNames[region]}</strong><small>{region === 'city' ? 'Kavşak ve şehir trafiği' : region === 'village' ? 'Köy evleri ve dar asfalt' : region === 'mountain' ? 'Yükselti, viraj ve bariyer' : 'Geniş şeritli bölünmüş yol'}</small></button>)}
+                </div>
                 <button className="map-destination" onClick={() => onNavigate('market')} data-testid="button-map-market"><span className="destination-icon"><Store size={17} /></span><span><strong>Karaköy araç pazarı</strong><small>İlanları keşfet · 2.4 km</small></span><ChevronRight size={16} /></button>
                 <button className="map-destination" onClick={() => onNavigate('garage')} data-testid="button-map-garage"><span className="destination-icon"><Warehouse size={17} /></span><span><strong>Kendi galerinin</strong><small>Envanterini yönet</small></span><ChevronRight size={16} /></button>
                 <button className="map-destination" onClick={() => onNavigate('service')} data-testid="button-map-service"><span className="destination-icon"><Wrench size={17} /></span><span><strong>Usta servisi</strong><small>Bakım ve yakıt</small></span><ChevronRight size={16} /></button>
@@ -761,9 +790,13 @@ export default function GameHud({
             <section className="settings-layout">
               <div className="settings-main">
                 <div className="settings-heading"><span className="section-kicker">KAYIT VE OYUN</span><h2>Yolculuğunu<br />güvenceye al.</h2><p>İlerlemeni kaydet veya yeni bir hikâyeye başla.</p></div>
+                <div className="setting-row preference-setting"><span className="setting-icon"><Map size={19} /></span><div><strong>Sürüş bölgesi</strong><small>Aktif: {regionNames[worldPreferences.region]}</small></div><select aria-label="Sürüş bölgesi" value={worldPreferences.region} onChange={(event) => onWorldPreferences({ region: event.target.value as WorldRegion })} data-testid="select-world-region"><option value="city">İstanbul · Şehir</option><option value="village">Safranbolu · Köy</option><option value="mountain">Kaçkarlar · Dağ yolu</option><option value="highway">Anadolu · Otoyol</option></select></div>
+                <div className="setting-row preference-setting"><span className="setting-icon"><Sparkles size={19} /></span><div><strong>Hava durumu</strong><small>Görsel zaman oyun günü muhasebesinden bağımsızdır.</small></div><select aria-label="Hava durumu" value={worldPreferences.weather} onChange={(event) => onWorldPreferences({ weather: event.target.value as WeatherMode })} data-testid="select-world-weather">{Object.entries(weatherNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>
+                <div className="setting-row preference-setting"><span className="setting-icon"><Settings size={19} /></span><div><strong>Grafik kalitesi</strong><small>Otomatik seçim düşük bellekli telefonlarda düşük profili seçer.</small></div><select aria-label="Grafik kalitesi" value={worldPreferences.quality} onChange={(event) => onWorldPreferences({ quality: event.target.value as GraphicsQuality })} data-testid="select-graphics-quality"><option value="automatic">Otomatik</option><option value="low">Düşük</option><option value="medium">Orta</option><option value="high">Yüksek</option></select></div>
+                <div className="setting-row preference-setting"><span className="setting-icon"><Play size={19} /></span><div><strong>Motor sesi</strong><small>Sentezlenmiş araç sınıfı ve yüke duyarlı ses</small></div><label className="audio-setting-control"><input type="checkbox" checked={worldPreferences.soundEnabled} onChange={(event) => onWorldPreferences({ soundEnabled: event.target.checked })} data-testid="toggle-world-audio" /><span>{worldPreferences.soundEnabled ? 'Ses açık' : 'Ses kapalı'}</span><input aria-label="Ses seviyesi" type="range" min="0" max="100" value={Math.round(worldPreferences.volume * 100)} onChange={(event) => onWorldPreferences({ volume: Number(event.target.value) / 100 })} data-testid="range-world-volume" /></label></div>
                 <div className="setting-row"><span className="setting-icon"><Save size={19} /></span><div><strong>Oyunu kaydet</strong><small>Mevcut ilerlemeni kaydet.</small></div><button className="button button-primary button-small" onClick={onSave} data-testid="button-save"><Save size={15} /> Kaydet</button></div>
                 <div className="setting-row setting-danger"><span className="setting-icon"><RotateCcw size={19} /></span><div><strong>Yeni oyun başlat</strong><small>Yeni bir galeri kurarak baştan başla.</small></div><button className="button button-outline button-small" onClick={onNewGame} data-testid="button-new-game"><RotateCcw size={15} /> Yeni oyun</button></div>
-                <div className="settings-footnote"><Shield size={16} /><span>Kayıt bu cihazda tutulur ve başka cihazlarla otomatik eşitlenmez. Yeni oyun başlamadan önce onayın istenir.</span></div>
+                <div className="settings-footnote" role="note" data-testid="text-local-save-note"><Shield size={16} /><span>Kayıt bu cihazda tutulur ve başka cihazlarla otomatik eşitlenmez. Görsel ve ses tercihleri kayıt dosyasından ayrı saklanır.</span></div>
               </div>
               <div className="settings-art"><div className="settings-art-orbit orbit-one" /><div className="settings-art-orbit orbit-two" /><div className="settings-art-core"><CarFront size={54} strokeWidth={1.2} /></div><span className="settings-art-label">İSTANBUL<br /><strong>34°</strong></span><div className="settings-art-caption"><span>OTO ROTA</span><span>HER YOL BİR HİKÂYE</span></div></div>
             </section>
@@ -771,7 +804,7 @@ export default function GameHud({
 
           {screen !== 'drive' && (
             <aside className="world-peek" data-testid="world-preview">
-              <div className="world-peek-scene">{children}<div className="world-peek-shade" /><div className="world-peek-label"><span className="live-dot" /> ŞEHİR ÖNİZLEMESİ</div><button onClick={() => onNavigate('drive')} data-testid="button-preview-drive"><CarFront size={15} /> Sürüşe geç</button></div>
+              <div className="world-peek-scene">{children}<div className="world-peek-shade" /><div className="world-peek-label"><span className="live-dot" /> {regionNames[worldPreferences.region].toLocaleUpperCase('tr-TR')} ÖNİZLEMESİ</div><button onClick={() => onNavigate('drive')} data-testid="button-preview-drive"><CarFront size={15} /> Sürüşe geç</button></div>
               <div className="world-peek-caption"><span>{vehicleName}</span><span><Fuel size={13} /> %{Math.round(fuel)} yakıt</span></div>
             </aside>
           )}
