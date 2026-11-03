@@ -22,3 +22,9 @@ The user explicitly corrected the target: “Oyun Android mobil cihazlar için g
 The current quality gate is: “Önce tek bir gerçekçi araba ve gerçekçi şehir sahnesi oluştur. Bu kalite sağlandıktan sonra diğer araçları ekle.” Obtain actual free, appropriately licensed GLB/GLTF files and integrate them into the project; do not declare completion with sample loaders or missing model files.
 
 **How to apply:** Verify the actual car and streetscape at road level in landscape mobile dimensions before adding catalogue variety. Preserve the existing driving system, and do not count menu/color changes as the requested graphical improvement.
+
+The user repeated their dissatisfaction and specified: “şehir istambul olsun büyük bir şehir yap açık oto pazarı yap sürücü arabadan inip binsin”. Their newer references show dense Turkish urban streets, a coastal road, glazed dealerships, workshop/car-wash/fuel settings, detailed glossy cars, and landscape mobile driving controls.
+
+**Why:** A sparse generic town with improved menus still did not meet their intended Istanbul automotive game.
+
+**How to apply:** Treat Istanbul identity, an actually explorable larger road network, a walkable outdoor car market, and real driver exit/walk/re-entry as product requirements. Judge the actual street-level world and those interactions, not only names, minimap artwork, source thumbnails, or static showroom images.

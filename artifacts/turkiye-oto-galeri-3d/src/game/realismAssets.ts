@@ -1,5 +1,7 @@
+import { readAssetBlob } from './assetBlob';
+
 /** Project-owned CC0 bytes are keyed by release to prevent stale CacheStorage hits. */
-const basePrefix = import.meta.env.BASE_URL || '/';
+const basePrefix = import.meta.env?.BASE_URL || '/';
 const basePath = basePrefix.endsWith('/') ? basePrefix : `${basePrefix}/`;
 export const OWNED_GAME_ASSET_REVISION = 'android-street-1k-v1';
 
@@ -9,6 +11,7 @@ export function getOwnedGameAssetUrl(id: string) {
 
 export const REALISM_ASSETS = {
   sky: getOwnedGameAssetUrl('city-sky'),
+  cityReflections: getOwnedGameAssetUrl('city-reflections'),
   asphaltColor: getOwnedGameAssetUrl('asphalt-color'),
   asphaltNormal: getOwnedGameAssetUrl('asphalt-normal'),
   asphaltRoughness: getOwnedGameAssetUrl('asphalt-roughness'),
@@ -132,6 +135,20 @@ export const ASSET_CREDITS = [
     changes: 'Gerçek zamanlı ışıklandırma ve yol yüzeyinde kullanım.',
   },
   {
+    title: 'Potsdamer Platz · kentsel çevre yansıması',
+    author: 'Poly Haven',
+    license: 'CC0',
+    url: 'https://polyhaven.com/a/potsdamer_platz',
+    changes: 'Arabaların ve camların PBR çevre yansıması; gökyüzü ve İstanbul geometrisi yerine kullanılmaz.',
+  },
+  {
+    title: 'Sam · rigged animated human driver',
+    author: 'Innerscene · MakeHuman',
+    license: 'CC0',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/locomotion-collection-sam-3d-person-animated-dc23800f',
+    changes: 'SkeletonUtils.clone; source rig and seven clips retained; root normalized to 1.78 m; oversized maps downsampled to 1K with alpha.',
+  },
+  {
     title: 'Rock Boulder Dry · dağ kayalıkları',
     author: 'Poly Haven',
     license: 'CC0',
@@ -164,7 +181,7 @@ export async function loadCachedAsset(source: string, signal?: AbortSignal) {
       response = await fetch(source, { signal: request.signal, mode: 'cors' });
       if (!response.ok) throw new Error(`Görsel dosya indirilemedi (${response.status}).`);
       // Read the full body inside the timeout, not just the response headers.
-      const blob = await response.blob();
+      const blob = await readAssetBlob(response);
       if (cache) {
         try {
           await cache.put(source, new Response(blob, {
@@ -182,7 +199,7 @@ export async function loadCachedAsset(source: string, signal?: AbortSignal) {
       signal?.removeEventListener('abort', abort);
     }
   }
-  const blob = await response.blob();
+  const blob = await readAssetBlob(response);
   if (signal?.aborted) throw new DOMException('İndirme iptal edildi.', 'AbortError');
   const url = URL.createObjectURL(blob);
   return { url, release: () => URL.revokeObjectURL(url) };

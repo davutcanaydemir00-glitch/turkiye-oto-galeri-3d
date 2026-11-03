@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import GameHud from '@/components/GameHud';
 import GameWorld from '@/game/GameWorld';
 import '@/game/game-app.css';
+import { purchaseMarketVehicle } from '@/game/journeyRules';
 import { readWorldPreferences, writeWorldPreferences } from '@/game/worldPreferences';
 import type { WorldPreferences } from '@/game/worldPreferences';
 import {
@@ -109,31 +110,9 @@ function App() {
 
   const buyCar = (id: string, negotiatedPrice?: number) => {
     setSave((current) => {
-      const car = current.marketCars.find((item) => item.id === id);
-      if (!car) {
-        setNotice('Bu araç artık pazarda bulunmuyor.');
-        return current;
-      }
-      const price = Math.floor(negotiatedPrice ?? car.price);
-      if (!Number.isFinite(price) || price <= 0 || price > car.price) {
-        setNotice('Satın alma fiyatı geçerli değil.');
-        return current;
-      }
-      if (current.money < price) {
-        setNotice('Bu aracı almak için yeterli bakiyen yok.');
-        return current;
-      }
-      if (current.ownedCars.length >= current.galleryLevel * 3) {
-        setNotice('Galeri kapasitesi dolu. İşletme ekranından alanını genişlet.');
-        return current;
-      }
-      setNotice(`${car.name}, ${formatLira(price)} karşılığında satın alındı.`);
-      return {
-        ...current,
-        money: current.money - price,
-        ownedCars: [...current.ownedCars, normalizeVehicle({ ...car, price, repairCost: 0 })],
-        marketCars: current.marketCars.filter((item) => item.id !== id),
-      };
+      const result = purchaseMarketVehicle(current, id, negotiatedPrice);
+      setNotice(result.message);
+      return result.save;
     });
   };
 
@@ -690,6 +669,9 @@ function App() {
       >
         <GameWorld
           vehicle={vehicle}
+          marketCars={save.marketCars}
+          onBuy={buyCar}
+          onOpenMarket={() => navigate('market')}
           active={screen === 'drive' && !paused}
           day={save.day}
           preferences={worldPreferences}

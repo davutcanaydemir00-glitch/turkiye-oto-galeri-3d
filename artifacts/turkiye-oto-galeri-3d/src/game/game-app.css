@@ -1613,6 +1613,22 @@
   }
 }
 
+@media (orientation: landscape) and (max-height: 600px) {
+  .game-hud-drive .world-action-bar {
+    top: max(10px, env(safe-area-inset-top));
+    left: 91px;
+    right: 110px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .game-hud-drive .speedometer {
+    top: max(62px, calc(env(safe-area-inset-top) + 50px));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: auto;
+  }
+  .game-hud-drive .walker-status { top: 49px; }
+}
+
 /* Scene integration: Bosphorus haze, asphalt and dealership vermilion */
 .world-frame { background: #cfcbbb; }
 .world-frame::after {
@@ -1930,6 +1946,176 @@
   background: #101c20;
 }
 
+.world-minimap {
+  position: absolute;
+  z-index: 13;
+  top: 12px;
+  left: 12px;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border: 2px solid #e7dfc7b8;
+  border-radius: 50%;
+  background: #182526dd;
+  box-shadow: 0 5px 18px #0b131788;
+  backdrop-filter: blur(7px);
+}
+.world-minimap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.world-minimap svg path {
+  fill: none;
+  stroke: #b9b39e54;
+  stroke-width: 4;
+}
+.world-minimap svg .minimap-water { stroke: #345b67; stroke-width: 18; }
+.world-minimap svg .minimap-coast { stroke: #b0a58a; stroke-width: 2; }
+.world-minimap svg circle { fill: #d3b46f; stroke: #293e3c; stroke-width: 2; }
+.minimap-market,
+.minimap-player {
+  position: absolute;
+  z-index: 2;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.minimap-market { background: #d6a856; border: 1px solid #fff0ce; box-shadow: 0 0 0 2px #9d623c88; }
+.minimap-player {
+  width: 9px;
+  height: 11px;
+  border-radius: 2px 2px 6px 6px;
+  background: #e9eee1;
+  clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%);
+  box-shadow: 0 0 8px #fff7d5;
+}
+.minimap-caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 12px 0 4px;
+  background: linear-gradient(transparent, #172221d9);
+  color: #eee9d8;
+  font: 700 6px 'DM Sans', sans-serif;
+  letter-spacing: .06em;
+  text-align: center;
+}
+.world-exit-button { border-color: #d5a654 !important; color: #f5d69d !important; }
+.world-enter-button { background: #a5402c !important; color: #fff1d9 !important; }
+.world-action-bar button:disabled { cursor: default; opacity: .62; }
+.walker-status,
+.nearby-vehicle-hint {
+  position: absolute;
+  z-index: 14;
+  top: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  transform: translateX(-50%);
+  padding: 9px 13px;
+  border: 1px solid #d7d0be68;
+  background: #192725de;
+  color: #efe9d7;
+  font-size: 10px;
+  backdrop-filter: blur(9px);
+}
+.walker-status .hd-model-status-light { width: 6px; height: 6px; }
+.walker-error { border-color: #c7825b; color: #f4d4bb; }
+.walker-status button {
+  padding: 6px 9px;
+  border: 1px solid #dda86e;
+  background: #9e432f;
+  color: #fff0d8;
+  font: inherit;
+  font-weight: 700;
+}
+.nearby-vehicle-hint { top: auto; bottom: 101px; }
+.vehicle-exit-notice {
+  position: absolute;
+  z-index: 16;
+  top: 52px;
+  left: 50%;
+  max-width: min(430px, calc(100% - 32px));
+  transform: translateX(-50%);
+  padding: 10px 14px;
+  border: 1px solid #ce8b62;
+  background: #2b2925ed;
+  color: #f5ddbf;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 8px 24px #111a1880;
+}
+.market-proximity-card {
+  position: absolute;
+  z-index: 15;
+  right: 50%;
+  bottom: 112px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: min(540px, calc(100% - 220px));
+  padding: 10px 13px;
+  transform: translateX(50%);
+  border: 1px solid #d8c6a0a6;
+  background: #192623ed;
+  color: #eee8d8;
+  box-shadow: 0 10px 32px #0c15126b;
+  backdrop-filter: blur(10px);
+}
+.market-proximity-card > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+.market-proximity-card > div span { color: #d3ad70; font-size: 7px; letter-spacing: .1em; }
+.market-proximity-card > div strong {
+  overflow: hidden;
+  color: #f3eedf;
+  font: 600 16px 'Barlow Condensed', sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.market-proximity-card > div small { color: #bdc4b6; font-size: 8px; }
+.market-proximity-card > b {
+  flex: none;
+  color: #f1d39d;
+  font: 600 14px 'Barlow Condensed', sans-serif;
+  white-space: nowrap;
+}
+.market-proximity-card > button {
+  min-height: 34px;
+  flex: none;
+  padding: 0 12px;
+  border: 1px solid #ddad6e;
+  background: #ad472e;
+  color: #fff1dc;
+  font: 700 8px 'DM Sans', sans-serif;
+  letter-spacing: .08em;
+}
+.walk-joystick-area { display: flex; align-items: center; flex-direction: column; gap: 4px; }
+.walk-joystick-area > small { color: #e0d7c2; font-size: 7px; letter-spacing: .12em; }
+.walk-joystick {
+  display: grid;
+  width: 92px;
+  height: 92px;
+  place-items: center;
+  border: 1px solid #ddd5bf75;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 31%, #66706bcb, #152321e8 74%);
+  box-shadow: inset 0 0 0 7px #d9d2b11a, 0 8px 23px #10191666;
+  touch-action: none;
+}
+.walk-joystick > span {
+  width: 38px;
+  height: 38px;
+  border: 1px solid #efe7d19c;
+  border-radius: 50%;
+  background: #b1a78b99;
+  transition: transform .08s linear;
+}
+
 @media (max-width: 720px) {
   .world-action-bar { top: 43px; left: 9px; gap: 4px; }
   .world-action-bar button { min-height: 29px; padding: 0 7px; font-size: 7px; }
@@ -1940,4 +2126,118 @@
   .graphics-diagnostic p { font-size: 11px; }
   .graphics-diagnostic-actions { align-items: stretch; flex-direction: column; width: min(320px, 100%); }
   .graphics-diagnostic-actions > * { width: 100%; min-height: 42px; }
+  .world-minimap { top: 10px; left: 10px; width: 72px; height: 72px; }
+  .world-action-bar { top: 92px; left: 9px; right: auto; max-width: 48%; flex-wrap: wrap; }
+  .world-action-bar button { min-height: 27px; font-size: 6px; }
+  .walker-status { top: 9px; max-width: calc(100% - 180px); font-size: 8px; }
+  .nearby-vehicle-hint { bottom: 97px; max-width: calc(100% - 30px); padding: 7px 9px; font-size: 8px; }
+  .market-proximity-card {
+    right: 50%;
+    bottom: 94px;
+    width: min(510px, calc(100% - 32px));
+    gap: 8px;
+    padding: 8px;
+  }
+  .market-proximity-card > div strong { font-size: 14px; }
+  .market-proximity-card > div small { font-size: 7px; }
+  .market-proximity-card > b { font-size: 12px; }
+  .market-proximity-card > button { min-height: 31px; padding: 0 8px; font-size: 7px; }
+  .walk-joystick { width: 78px; height: 78px; }
+  .walk-joystick > span { width: 34px; height: 34px; }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .world-minimap { top: 10px; left: 10px; width: 68px; height: 68px; }
+  .game-hud-drive .world-action-bar {
+    top: 12px;
+    left: 91px;
+    right: 110px;
+    max-width: none;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .game-hud-drive .world-action-bar button {
+    min-height: 28px;
+    padding: 0 7px;
+    font-size: 6px;
+  }
+  .game-hud-drive .walker-status { top: 49px; }
+  .game-hud-drive .market-proximity-card { bottom: 94px; }
+}
+
+/* Driving is an immersive full-viewport scene at every preview size; business screens keep their normal app shell. */
+.game-hud.game-hud-drive {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #182523;
+}
+.game-hud-drive .hud-sidebar,
+.game-hud-drive .hud-topbar,
+.game-hud-drive .page-heading,
+.game-hud-drive .drive-quickbar,
+.game-hud-drive .scene-topline,
+.game-hud-drive .drive-car-label,
+.game-hud-drive .drive-condition,
+.game-hud-drive .drive-engine-readout,
+.game-hud-drive .world-key-hint,
+.game-hud-drive .world-location,
+.game-hud-drive .world-car-tag,
+.game-hud-drive .mobile-nav { display: none !important; }
+.game-hud-drive .hud-main,
+.game-hud-drive .screen-content,
+.game-hud-drive .screen-drive,
+.game-hud-drive .drive-layout {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.game-hud-drive .drive-scene {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0;
+}
+.game-hud-drive .world-action-bar { top: 12px; left: 108px; right: auto; }
+.game-hud-drive .game-pause-button { top: 12px; right: 14px; }
+.game-hud-drive .speedometer { right: 18px; bottom: 20px; }
+.game-hud-drive .touch-controls { pointer-events: none; }
+.game-hud-drive .touch-controls > * { pointer-events: auto; }
+.game-hud-drive .walker-status { top: 14px; }
+
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .game-hud-drive .touch-controls { pointer-events: auto; }
+}
+
+@media (max-width: 900px) and (hover: none) and (pointer: coarse) and (orientation: portrait) {
+  .game-hud-drive::after {
+    content: 'DAHA RAHAT SÜRÜŞ İÇİN TELEFONU YATAY ÇEVİR';
+    position: fixed;
+    z-index: 40;
+    right: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: 14px;
+    padding: 10px 12px;
+    border: 1px solid #e5eee039;
+    background: #172725c9;
+    color: #edf1e4;
+    font: 700 9px 'DM Sans', sans-serif;
+    letter-spacing: .1em;
+    text-align: center;
+    pointer-events: none;
+  }
 }

@@ -7,11 +7,12 @@ export function initialTrafficPosition(index: number, lane: number, direction: n
   };
 }
 
-export function trafficPositionAt(elapsedMs: number, phase: number, direction: number, lane: number): TrafficPosition {
+export function trafficPositionAt(elapsedMs: number, phase: number, direction: number, lane: number, halfSpan = 112): TrafficPosition {
   const travel = (elapsedMs / 1000) * 5 + phase;
-  const span = ((travel % 224) + 224) % 224;
+  const totalSpan = Math.max(2, halfSpan * 2);
+  const span = ((travel % totalSpan) + totalSpan) % totalSpan;
   return {
-    x: direction > 0 ? span - 112 : 112 - span,
+    x: direction > 0 ? span - halfSpan : halfSpan - span,
     z: lane + direction * 2.6,
   };
 }

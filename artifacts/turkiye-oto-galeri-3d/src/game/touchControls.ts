@@ -16,3 +16,14 @@ export function releasePointer(pointers: Map<number, TouchControl>, pointerId: n
 export function clearPointers(pointers: Map<number, TouchControl>) {
   pointers.clear();
 }
+
+/** Mode switches, blur and dialog focus changes must release every held input. */
+export function resetWorldControls(
+  keys: Set<string>,
+  pointers: Map<number, TouchControl>,
+  activeControls: Set<TouchControl>,
+) {
+  keys.clear();
+  pointers.clear();
+  activeControls.clear();
+}

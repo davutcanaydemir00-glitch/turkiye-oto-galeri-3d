@@ -23,8 +23,8 @@ export function advanceTrafficClock(
   };
 }
 
-export function cityTrafficPhaseForPosition(initialX: number, direction: number) {
-  return direction > 0 ? initialX + 112 : 112 - initialX;
+export function cityTrafficPhaseForPosition(initialX: number, direction: number, halfSpan = 112) {
+  return direction > 0 ? initialX + halfSpan : halfSpan - initialX;
 }
 
 export function advanceCityTraffic(
@@ -36,6 +36,8 @@ export function advanceCityTraffic(
   lane: number,
   signalGreen: boolean,
   playerBlocking: boolean,
+  halfSpan = 112,
+  roadSpacing = 30,
 ): TrafficClockStep {
   const hold = (intersection: number | null): TrafficClockStep => ({
     elapsedMs,
@@ -46,19 +48,19 @@ export function advanceCityTraffic(
   if (playerBlocking) return hold(stoppedAt);
   if (stoppedAt !== null && !signalGreen) return hold(stoppedAt);
 
-  const startX = trafficPositionAt(elapsedMs, phase, direction, lane).x;
+  const startX = trafficPositionAt(elapsedMs, phase, direction, lane, halfSpan).x;
   const dt = Math.max(0, Math.min(0.1, dtSeconds));
   const proposedElapsed = elapsedMs + dt * 1000;
-  const endX = trafficPositionAt(proposedElapsed, phase, direction, lane).x;
+  const endX = trafficPositionAt(proposedElapsed, phase, direction, lane, halfSpan).x;
   if (dt === 0) return { elapsedMs, movedMeters: 0, stopped: false, stoppedAt: null };
 
   let intersection = direction > 0
-    ? Math.ceil((startX + 1e-5) / 30) * 30
-    : Math.floor((startX - 1e-5) / 30) * 30;
+    ? Math.ceil((startX + 1e-5) / roadSpacing) * roadSpacing
+    : Math.floor((startX - 1e-5) / roadSpacing) * roadSpacing;
   if (Object.is(intersection, -0)) intersection = 0;
   let stopLine = intersection - direction * 5;
   if (direction > 0 ? stopLine < startX - 1e-4 : stopLine > startX + 1e-4) {
-    intersection += direction * 30;
+    intersection += direction * roadSpacing;
     stopLine = intersection - direction * 5;
   }
 

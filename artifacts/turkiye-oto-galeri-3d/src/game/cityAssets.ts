@@ -39,20 +39,35 @@ export function getGameAssetUrl(id: CityAssetId) {
 }
 
 const placements: CityPlacement[] = [
-  { id: 'city-garage', x: -15, z: -15, rotation: Math.PI, scale: 1 },
-  { id: 'city-garage', x: 15, z: 15, rotation: 0, scale: 1 },
-  { id: 'city-garage', x: -15, z: -45, rotation: Math.PI, scale: 1 },
-  { id: 'city-garage', x: 15, z: -45, rotation: 0, scale: 1 },
-  { id: 'city-villa', x: -45, z: -45, rotation: Math.PI / 2, scale: 1 },
-  { id: 'city-villa', x: 45, z: 45, rotation: -Math.PI / 2, scale: 1 },
-  { id: 'city-retail', x: 90, z: -15, rotation: 0, scale: 0.58 },
-  { id: 'city-tower', x: 82, z: 82, rotation: 0, scale: 0.7 },
+  // Keep suburban typologies beyond the opening boulevard; the first view is a
+  // compact mixed-use district rather than a repeated row of detached houses.
+  { id: 'city-garage', x: -210, z: 30, rotation: Math.PI / 2, scale: 0.9 },
+  { id: 'city-garage', x: 330, z: 90, rotation: -Math.PI / 2, scale: 0.9 },
+  { id: 'city-garage', x: 330, z: -210, rotation: Math.PI, scale: 0.9 },
+  { id: 'city-garage', x: -330, z: 210, rotation: 0, scale: 0.9 },
+  { id: 'city-villa', x: -270, z: 210, rotation: Math.PI / 2, scale: 0.9 },
+  { id: 'city-villa', x: 270, z: 270, rotation: -Math.PI / 2, scale: 0.9 },
+  { id: 'city-villa', x: -270, z: -210, rotation: 0, scale: 0.9 },
+  { id: 'city-villa', x: 270, z: -270, rotation: Math.PI, scale: 0.9 },
+  { id: 'city-retail', x: 140, z: 35, rotation: 0, scale: 0.72 },
+  { id: 'city-retail', x: -210, z: 90, rotation: 0, scale: 0.62 },
+  { id: 'city-tower', x: 160, z: -160, rotation: 0, scale: 0.82 },
+  { id: 'city-tower', x: -10, z: -210, rotation: Math.PI / 2, scale: 0.78 },
+  { id: 'city-tower', x: 40, z: -42, rotation: Math.PI / 2, scale: 0.74 },
+  { id: 'city-tower', x: -390, z: -90, rotation: 0, scale: 0.85 },
+  { id: 'city-tower', x: 400, z: -320, rotation: Math.PI / 2, scale: 0.82 },
 ];
+export const CITY_AUTHORED_BUILDING_SITES = placements.map(({ id, x, z }) => ({
+  id,
+  x,
+  z,
+  clearance: id === 'city-tower' ? 34 : id === 'city-villa' ? 25 : 22,
+}));
 
 function treePoints() {
   const points: TreePoint[] = [];
-  const roads = [-60, -30, 0, 30, 60];
-  const along = [-45, -15, 15, 45];
+  const roads = Array.from({ length: 17 }, (_, index) => -480 + index * 60);
+  const along = Array.from({ length: 16 }, (_, index) => -450 + index * 60);
   roads.forEach((road, roadIndex) => {
     along.forEach((z, segmentIndex) => {
       for (const side of [-1, 1]) {
@@ -72,6 +87,16 @@ function treePoints() {
 const CITY_TREE_POINTS = treePoints();
 const MODEL_LOAD_RADIUS: Record<CityAssetQuality, number> = { low: 55, medium: 78, high: 165 };
 const MODEL_UNLOAD_RADIUS: Record<CityAssetQuality, number> = { low: 72, medium: 98, high: 195 };
+const DISTANT_ARCHITECTURE_LOAD_RADIUS: Record<CityAssetQuality, Record<'city-retail' | 'city-tower', number>> = {
+  low: { 'city-retail': 145, 'city-tower': 250 },
+  medium: { 'city-retail': 165, 'city-tower': 285 },
+  high: { 'city-retail': 190, 'city-tower': 330 },
+};
+const DISTANT_ARCHITECTURE_UNLOAD_RADIUS: Record<CityAssetQuality, Record<'city-retail' | 'city-tower', number>> = {
+  low: { 'city-retail': 172, 'city-tower': 280 },
+  medium: { 'city-retail': 195, 'city-tower': 320 },
+  high: { 'city-retail': 220, 'city-tower': 365 },
+};
 const TREE_BUDGET: Record<CityAssetQuality, number> = { low: 3, medium: 6, high: 12 };
 const TREE_RADIUS: Record<CityAssetQuality, number> = { low: 48, medium: 90, high: 165 };
 const FURNITURE_NAME = /(?:^|[\s_.-])(?:furniture|bed|sofa|couch|chair|table|wardrobe|cabinet|kitchen|toilet|sink|desk|bookshelf)(?:$|[\s_.-])/i;
@@ -282,6 +307,14 @@ export function createCityAssetController(
 
   const placementsFor = (id: CityAssetId) =>
     [...active.keys()].filter((placement) => placement.id === id);
+  const loadRadiusFor = (id: CityAssetId) =>
+    id === 'city-retail' || id === 'city-tower'
+      ? DISTANT_ARCHITECTURE_LOAD_RADIUS[quality][id]
+      : MODEL_LOAD_RADIUS[quality];
+  const unloadRadiusFor = (id: CityAssetId) =>
+    id === 'city-retail' || id === 'city-tower'
+      ? DISTANT_ARCHITECTURE_UNLOAD_RADIUS[quality][id]
+      : MODEL_UNLOAD_RADIUS[quality];
 
   const syncInstances = (id: CityAssetId) => {
     const template = templates.get(id);
@@ -317,8 +350,6 @@ export function createCityAssetController(
     if (disposed) return;
     focusPosition.copy(position);
     treeFocus?.(position);
-    const loadRadius = MODEL_LOAD_RADIUS[quality];
-    const unloadRadius = MODEL_UNLOAD_RADIUS[quality];
     const inRange = placements
       .map((placement) => ({
         placement,
@@ -328,7 +359,7 @@ export function createCityAssetController(
     const changed = new Set<CityAssetId>();
 
     inRange.forEach(({ placement, distance }) => {
-      if (distance > loadRadius) return;
+      if (distance > loadRadiusFor(placement.id)) return;
       const template = templates.get(placement.id);
       if (!template) {
         request(placement.id);
@@ -348,7 +379,7 @@ export function createCityAssetController(
 
     active.forEach((obstacle, placement) => {
       const distance = Math.hypot(placement.x - position.x, placement.z - position.z);
-      if (distance <= unloadRadius) return;
+      if (distance <= unloadRadiusFor(placement.id)) return;
       const index = obstacles.indexOf(obstacle);
       if (index >= 0) obstacles.splice(index, 1);
       active.delete(placement);
@@ -363,7 +394,7 @@ export function createCityAssetController(
           distance,
           Math.hypot(placement.x - position.x, placement.z - position.z),
         ), Infinity);
-      if (nearest <= unloadRadius) return;
+      if (nearest <= unloadRadiusFor(id)) return;
       template.instances.forEach((mesh) => scene.remove(mesh));
       disposeTemplate(template);
       templates.delete(id);

@@ -40,6 +40,7 @@ const models = {
   "city-retail": ["supermarket-building-52b858d3", "Glazed retail building"],
   "city-tower": ["residential-tower-ab650cbf", "Balconied residential tower"],
   "city-olive": ["mature-olive-tree-bc261a43", "Detailed mature olive tree"],
+  "driver-character": ["locomotion-collection-sam-3d-person-animated-dc23800f", "Sam detailed skinned driver with seven locomotion animations"],
 };
 const downloadCache = new Map();
 async function download(url) {
@@ -70,6 +71,7 @@ async function download(url) {
 async function main() {
   await fs.mkdir(staging, { recursive: true });
   const previousManifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+  const only = process.argv.find(value => value.startsWith("--only="))?.slice(7);
   const entries = [];
   for (const [id, [slug, title]] of Object.entries(models)) {
     const sourcePage = `https://www.innerscene.com/tools/library/3d-parts/${slug}`;
@@ -77,6 +79,7 @@ async function main() {
     if (id.startsWith("vehicle-")) entries.push({ id: id.replace("vehicle-", "preview-"), title: `${title} source preview`, sourcePage, sourceUrl: `https://www.innerscene.com/api/library/${slug}/preview`, contentType: "image/jpeg", ext: "jpg", license: "CC0-1.0" });
   }
   for (const [prefix, polyId] of [["pavement", "pavement_02"], ["concrete", "concrete_wall_006"], ["brick", "red_brick_03"], ["asphalt", "asphalt_02"]]) {
+    if (only && !only.startsWith(`${prefix}-`)) continue;
     const response = await fetch(`https://api.polyhaven.com/files/${polyId}`);
     if (!response.ok) throw new Error(`PBR source metadata unavailable: ${polyId}`);
     const metadata = await response.json();
@@ -91,19 +94,29 @@ async function main() {
     contentType: "application/octet-stream", sourcePage: "https://polyhaven.com/a/kloppenheim_06_puresky",
     sourceUrl: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_puresky_1k.hdr",
   });
-  const manifest = {};
+  entries.push({
+    id: "city-reflections", title: "Potsdamer Platz urban reflection environment 1K HDRI", ext: "hdr", license: "CC0-1.0",
+    contentType: "application/octet-stream", sourcePage: "https://polyhaven.com/a/potsdamer_platz",
+    sourceUrl: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/potsdamer_platz_1k.hdr",
+  });
+  const selectedEntries = only ? entries.filter(entry => entry.id === only) : entries;
+  if (!selectedEntries.length) throw new Error("Requested asset is not on the approved import allowlist");
+  const manifest = { ...previousManifest };
   let cursor = 0;
   async function worker() {
-    while (cursor < entries.length) {
-      const entry = entries[cursor++];
+    while (cursor < selectedEntries.length) {
+      const entry = selectedEntries[cursor++];
       const previous = previousManifest[entry.id];
       const sourceBytes = previous?.sourceUrl === entry.sourceUrl
         ? await fs.readFile(path.join(staging, `${entry.id}.${entry.ext}`)).catch(() => download(entry.sourceUrl))
         : await download(entry.sourceUrl);
-      const sourceSha256 = previous?.sourceSha256 || createHash("sha256").update(sourceBytes).digest("hex");
+      const sourceSha256 = previous?.sourceUrl === entry.sourceUrl && previous?.sourceSha256
+        ? previous.sourceSha256
+        : createHash("sha256").update(sourceBytes).digest("hex");
       const bytes = entry.ext === "glb" ? optimizeGlbImages(sourceBytes, entry.id) : sourceBytes;
       if (entry.ext === "glb" && (bytes.length < 20 || bytes.toString("ascii", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length)) throw new Error(`Invalid actual GLB: ${entry.id}`);
       if (entry.ext === "jpg" && !(bytes[0] === 255 && bytes[1] === 216)) throw new Error(`Invalid JPEG: ${entry.id}`);
+      if (entry.ext === "hdr" && !/^#\?(RADIANCE|RGBE)/.test(bytes.subarray(0, 20).toString())) throw new Error(`Invalid HDR: ${entry.id}`);
       const sha256 = createHash("sha256").update(bytes).digest("hex");
       const objectKey = `android-street/assets/${sha256}.${entry.ext}`;
       const object = bucket.file(`${rootMatch[2]}/${objectKey}`);

@@ -288,10 +288,10 @@ export function createSky(night: boolean) {
       gr.addColorStop(0.5, '#1b2740');
       gr.addColorStop(1, '#3a4660');
     } else {
-      gr.addColorStop(0, '#5f93bd');
-      gr.addColorStop(0.42, '#a8c3d0');
-      gr.addColorStop(0.5, '#d7d8cb');
-      gr.addColorStop(1, '#ddd5c0');
+      gr.addColorStop(0, '#4d87b2');
+      gr.addColorStop(0.42, '#91bfd5');
+      gr.addColorStop(0.5, '#bdd8e3');
+      gr.addColorStop(1, '#d7e5e7');
     }
     g.fillStyle = gr;
     g.fillRect(0, 0, w, h);
@@ -342,9 +342,9 @@ export function createSky(night: boolean) {
     if (g) {
       const nightNow = daylight < 0.2;
       const cloud = weather === 'cloudy' || weather === 'rain' || weather === 'fog';
-      const top = nightNow ? '#111a29' : weather === 'fog' ? '#a9b1ad' : cloud ? '#74858a' : '#5f93bd';
-      const middle = nightNow ? '#28364c' : cloud ? '#aeb5ae' : '#a8c3d0';
-      const horizon = nightNow ? '#38465a' : cloud ? '#c1c2b6' : '#d7d8cb';
+        const top = nightNow ? '#111a29' : weather === 'fog' ? '#a9b1ad' : cloud ? '#74858a' : '#4d87b2';
+        const middle = nightNow ? '#28364c' : cloud ? '#aeb5ae' : '#91bfd5';
+        const horizon = nightNow ? '#38465a' : cloud ? '#c1c2b6' : '#c4dce5';
       const gradient = g.createLinearGradient(0, 0, 0, canvas.height);
       gradient.addColorStop(0, top);
       gradient.addColorStop(0.57, middle);
@@ -623,7 +623,7 @@ export function createCity(
     roughness: 0.96,
   });
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(900, 900),
+    new THREE.PlaneGeometry(1200, 1200),
     concreteMaterial,
   );
   concreteMaterial.map!.repeat.set(120, 120);
