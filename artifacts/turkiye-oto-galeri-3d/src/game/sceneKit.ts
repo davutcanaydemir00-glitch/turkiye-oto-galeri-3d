@@ -159,6 +159,21 @@ const concreteTex = () =>
     }
   });
 
+const brickTex = () =>
+  canvasTex('brick', 256, 256, (g, w, h) => {
+    const r = rng(31);
+    g.fillStyle = '#9a7765';
+    g.fillRect(0, 0, w, h);
+    for (let row = 0; row < 8; row++) {
+      const offset = row % 2 ? 16 : 0;
+      for (let col = -1; col < 9; col++) {
+        const shade = 130 + Math.floor(r() * 35);
+        g.fillStyle = `rgb(${shade + 13},${shade},${shade - 9})`;
+        g.fillRect(col * 32 + offset + 1, row * 32 + 1, 30, 30);
+      }
+    }
+  });
+
 const WALLS = ['#d1bc9c', '#bda68a', '#dccfb5', '#aab0a6', '#c79e7e', '#93a2a8'];
 function facadeMaps(variant: number, night: boolean) {
   const wall = WALLS[variant % WALLS.length];
@@ -447,18 +462,171 @@ export function createPedestrian(i: number) {
 }
 
 /* ---------- city ---------- */
-export function createCity(scene: THREE.Scene, night: boolean) {
+function addCityServiceFixtures(
+  scene: THREE.Scene,
+  night: boolean,
+  obstacles: THREE.Box3[],
+  pavementMaterial: THREE.MeshStandardMaterial,
+  brickMaterial: THREE.MeshStandardMaterial,
+) {
+  const enamel = new THREE.MeshStandardMaterial({ color: '#315e5b', roughness: 0.42, metalness: 0.38 });
+  const warmWhite = new THREE.MeshStandardMaterial({ color: '#d9d5c9', roughness: 0.72 });
+  const iron = new THREE.MeshStandardMaterial({ color: '#3f4a49', roughness: 0.48, metalness: 0.72 });
+  const pumpShell = new THREE.MeshStandardMaterial({ color: '#e1ddd2', roughness: 0.53, metalness: 0.22 });
+  const screen = new THREE.MeshStandardMaterial({
+    color: '#263b3c',
+    emissive: night ? '#4db09a' : '#162b29',
+    emissiveIntensity: night ? 0.8 : 0.18,
+    roughness: 0.18,
+    metalness: 0.42,
+  });
+  const hose = new THREE.MeshStandardMaterial({ color: '#202321', roughness: 0.84 });
+  const station = new THREE.Group();
+  station.name = 'city-fuel-stop-fixtures';
+
+  const forecourt = mesh(new THREE.BoxGeometry(13, 0.16, 9), pavementMaterial, -15, 0.08, 15, station);
+  forecourt.receiveShadow = true;
+  const canopyRoof = mesh(new THREE.BoxGeometry(12, 0.32, 8.3), warmWhite, -15, 4.35, 15, station);
+  canopyRoof.castShadow = true;
+  mesh(new THREE.BoxGeometry(12.05, 0.3, 0.2), enamel, -15, 4.18, 10.82, station);
+  mesh(new THREE.BoxGeometry(12.05, 0.3, 0.2), enamel, -15, 4.18, 19.18, station);
+  for (const x of [-20.35, -9.65]) {
+    for (const z of [11.65, 18.35]) {
+      const column = mesh(new THREE.CylinderGeometry(0.11, 0.15, 4.15, 12), iron, x, 2.1, z, station);
+      column.castShadow = true;
+      mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.12, 12), warmWhite, x, 0.17, z, station);
+    }
+  }
+  const fuelSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.4, 0.95),
+    new THREE.MeshStandardMaterial({
+      map: signTex('AKARYAKIT', '#315e5b', '#f2e9d7', 768, 160),
+      roughness: 0.62,
+      emissive: night ? '#a7bb9d' : '#000000',
+      emissiveIntensity: night ? 0.26 : 0,
+    }),
+  );
+  fuelSign.position.set(-15, 4.38, 10.68);
+  fuelSign.rotation.y = Math.PI;
+  station.add(fuelSign);
+
+  for (const x of [-18, -12]) {
+    const island = mesh(new THREE.BoxGeometry(2.25, 0.18, 1.45), warmWhite, x, 0.25, 15, station);
+    island.castShadow = true;
+    const cabinet = mesh(new THREE.BoxGeometry(0.72, 1.55, 0.55), pumpShell, x, 1.12, 15, station);
+    cabinet.castShadow = true;
+    mesh(new THREE.BoxGeometry(0.5, 0.38, 0.035), screen, x, 1.42, 14.71, station);
+    mesh(new THREE.BoxGeometry(0.52, 0.09, 0.08), enamel, x, 0.86, 14.69, station);
+    const hoseCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x + 0.34, 1.58, 14.72),
+      new THREE.Vector3(x + 0.66, 1.5, 14.7),
+      new THREE.Vector3(x + 0.69, 0.68, 14.68),
+      new THREE.Vector3(x + 0.51, 0.47, 14.66),
+    ]);
+    const hoseMesh = new THREE.Mesh(new THREE.TubeGeometry(hoseCurve, 12, 0.035, 6, false), hose);
+    hoseMesh.castShadow = true;
+    station.add(hoseMesh);
+    const nozzle = mesh(new THREE.BoxGeometry(0.12, 0.34, 0.09), iron, x + 0.48, 0.62, 14.64, station);
+    nozzle.rotation.z = -0.22;
+  }
+  scene.add(station);
+  obstacles.push(new THREE.Box3(
+    new THREE.Vector3(-21.8, 0, 10.4),
+    new THREE.Vector3(-8.2, 5.1, 19.6),
+  ));
+
+  const wash = new THREE.Group();
+  wash.name = 'city-wash-bay-fixtures';
+  const washPad = mesh(new THREE.BoxGeometry(8, 0.14, 10), pavementMaterial, 45, 0.07, 15, wash);
+  washPad.receiveShadow = true;
+  const portalX = [42.4, 47.6];
+  portalX.forEach((x) => {
+    const upright = mesh(new THREE.BoxGeometry(0.34, 4.25, 0.42), enamel, x, 2.15, 15, wash);
+    upright.castShadow = true;
+    const foot = mesh(new THREE.BoxGeometry(0.7, 0.2, 0.8), iron, x, 0.2, 15, wash);
+    foot.castShadow = true;
+  });
+  const lintel = mesh(new THREE.BoxGeometry(5.55, 0.42, 0.5), enamel, 45, 4.14, 15, wash);
+  lintel.castShadow = true;
+  mesh(new THREE.BoxGeometry(5.2, 0.08, 0.66), warmWhite, 45, 3.82, 15, wash);
+  const washSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.7, 0.72),
+    new THREE.MeshStandardMaterial({
+      map: signTex('OTO YIKAMA', '#b45b42', '#f3ebdb', 768, 160),
+      roughness: 0.55,
+      emissive: night ? '#9c4432' : '#000000',
+      emissiveIntensity: night ? 0.25 : 0,
+    }),
+  );
+  washSign.position.set(45, 4.15, 14.72);
+  wash.add(washSign);
+  const brushMaterial = new THREE.MeshStandardMaterial({ color: '#c17a50', roughness: 0.92 });
+  for (const x of [43.1, 46.9]) {
+    const brush = mesh(new THREE.CylinderGeometry(0.34, 0.34, 2.6, 14), brushMaterial, x, 1.75, 14.2, wash);
+    brush.castShadow = true;
+  }
+  const overheadBrush = mesh(
+    new THREE.CylinderGeometry(0.38, 0.38, 4.3, 14),
+    brushMaterial,
+    45,
+    3.15,
+    15.3,
+    wash,
+  );
+  overheadBrush.rotation.z = Math.PI / 2;
+  overheadBrush.castShadow = true;
+  for (const z of [11.4, 18.6]) {
+    const light = mesh(
+      new THREE.BoxGeometry(4.8, 0.055, 0.12),
+      new THREE.MeshStandardMaterial({
+        color: '#ede5cc',
+        emissive: '#eddbaf',
+        emissiveIntensity: night ? 1.4 : 0.12,
+      }),
+      45,
+      3.68,
+      z,
+      wash,
+    );
+    light.castShadow = false;
+  }
+  // A low brick cheek wall gives the wash apron a grounded, town-scale edge.
+  const brickReturn = mesh(new THREE.BoxGeometry(0.24, 1.15, 5.8), brickMaterial, 49.3, 0.58, 15, wash);
+  brickReturn.castShadow = true;
+  scene.add(wash);
+  obstacles.push(new THREE.Box3(
+    new THREE.Vector3(41, 0, 9.7),
+    new THREE.Vector3(49.5, 4.8, 20.3),
+  ));
+}
+
+export function createCity(
+  scene: THREE.Scene,
+  night: boolean,
+  options: {
+    proceduralBuildings?: boolean;
+    proceduralTrees?: boolean;
+    proceduralLandmarks?: boolean;
+    proceduralFacilities?: boolean;
+    serviceFixtures?: boolean;
+  } = {},
+) {
   const obstacles: THREE.Box3[] = [];
   const trees: THREE.Group[] = [];
   const r = rng(404);
   const roads = [-60, -30, 0, 30, 60];
 
   // Ground
+  const concreteMaterial = new THREE.MeshStandardMaterial({
+    map: concreteTex(),
+    color: '#73736c',
+    roughness: 0.96,
+  });
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(900, 900),
-    new THREE.MeshStandardMaterial({ map: concreteTex(), color: '#6d6a60', roughness: 1 }),
+    concreteMaterial,
   );
-  (ground.material as THREE.MeshStandardMaterial).map!.repeat.set(120, 120);
+  concreteMaterial.map!.repeat.set(120, 120);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.05;
   ground.receiveShadow = true;
@@ -543,22 +711,28 @@ export function createCity(scene: THREE.Scene, night: boolean) {
   scene.add(zebra);
 
   // Block slabs (sidewalk + curb)
-  const paveM = new THREE.MeshStandardMaterial({ map: paveTex(), roughness: 0.92 });
+  const pavementMaterial = new THREE.MeshStandardMaterial({ map: paveTex(), roughness: 0.92 });
+  const brickMaterial = new THREE.MeshStandardMaterial({ map: brickTex(), roughness: 0.9 });
   const curbM = new THREE.MeshStandardMaterial({ color: '#b8b3a6', roughness: 0.9 });
   const slabGeo = new THREE.BoxGeometry(20, 0.2, 20);
   scaleUV(slabGeo, 5, 5, 8, 4);
-  const slabMats = [curbM, curbM, paveM, curbM, curbM, curbM];
+  const slabMats = [curbM, curbM, pavementMaterial, curbM, curbM, curbM];
   const centers = [-105, -75, -45, -15, 15, 45, 75, 105];
   const isInner = (v: number) => Math.abs(v) < 65;
   const special = new Set(['-15,-15', '-15,15', '15,15']);
+  const slabs = new THREE.InstancedMesh(slabGeo, slabMats, centers.length * centers.length);
+  slabs.name = 'city-block-sidewalk-instanced';
+  slabs.receiveShadow = true;
+  let slabIndex = 0;
   for (const bx of centers) {
     for (const bz of centers) {
-      const s = new THREE.Mesh(slabGeo, slabMats);
-      s.position.set(bx, 0.1, bz);
-      s.receiveShadow = true;
-      scene.add(s);
+      m4.makeTranslation(bx, 0.1, bz);
+      slabs.setMatrixAt(slabIndex++, m4);
     }
   }
+  slabs.count = slabIndex;
+  slabs.instanceMatrix.needsUpdate = true;
+  scene.add(slabs);
 
   // Buildings
   const facadeMats = new Map<number, THREE.MeshStandardMaterial>();
@@ -627,23 +801,26 @@ export function createCity(scene: THREE.Scene, night: boolean) {
     obstacles.push(new THREE.Box3().setFromObject(b).expandByScalar(0.2));
   };
 
-  let bi = 0;
-  for (const bx of centers) {
-    for (const bz of centers) {
-      if (special.has(`${bx},${bz}`)) continue;
-      const inner = isInner(bx) && isInner(bz);
-      bi++;
-      if (inner) {
-        const w = 13 + (bi % 3);
-        const d = 12 + (bi % 2) * 2;
-        addBuilding(bx, bz, w, d, 9 + ((bi * 5) % 4) * 3.4, bi + 1, true);
-      } else {
-        addBuilding(bx, bz, 18, 18, 14 + ((bi * 7) % 6) * 3.6, bi, false);
+  if (options.proceduralBuildings !== false) {
+    let bi = 0;
+    for (const bx of centers) {
+      for (const bz of centers) {
+        if (special.has(`${bx},${bz}`)) continue;
+        const inner = isInner(bx) && isInner(bz);
+        bi++;
+        if (inner) {
+          const w = 13 + (bi % 3);
+          const d = 12 + (bi % 2) * 2;
+          addBuilding(bx, bz, w, d, 9 + ((bi * 5) % 4) * 3.4, bi + 1, true);
+        } else {
+          addBuilding(bx, bz, 18, 18, 14 + ((bi * 7) % 6) * 3.6, bi, false);
+        }
       }
     }
   }
 
   // Minaret
+  if (options.proceduralLandmarks !== false) {
   const stone = new THREE.MeshStandardMaterial({ color: '#e7e1d2', roughness: 0.75 });
   const minaret = new THREE.Group();
   mesh(new THREE.CylinderGeometry(0.55, 0.8, 24, 14), stone, 0, 12, 0, minaret).castShadow = true;
@@ -652,8 +829,10 @@ export function createCity(scene: THREE.Scene, night: boolean) {
   mesh(new THREE.ConeGeometry(0.75, 5, 14), new THREE.MeshStandardMaterial({ color: '#50575b', metalness: 0.4, roughness: 0.5 }), 0, 26.4, 0, minaret);
   minaret.position.set(50.8, 0.2, -50.8);
   scene.add(minaret);
+  }
 
   // Dealership (block -15,-15)
+  if (options.proceduralFacilities !== false) {
   const dealer = new THREE.Group();
   const dWall = new THREE.MeshStandardMaterial({ color: '#d9d4c6', roughness: 0.85 });
   const signM = new THREE.MeshStandardMaterial({ map: signTex('TÜRKİYE OTO GALERİ', '#b9412c', '#f5ecd8'), roughness: 0.6 });
@@ -710,6 +889,9 @@ export function createCity(scene: THREE.Scene, night: boolean) {
     mesh(new THREE.BoxGeometry(0.8, 0.2, 0.5), red, x, 1.75, 15, station);
     mesh(new THREE.BoxGeometry(1.4, 0.15, 1), new THREE.MeshStandardMaterial({ color: '#8d8a82' }), x, 0.28, 15, station);
   }
+  if (options.serviceFixtures) {
+    addCityServiceFixtures(scene, night, obstacles, pavementMaterial, brickMaterial);
+  }
   const shop = mesh(new THREE.BoxGeometry(9, 3.6, 5), dWall, -15, 2.0, 21.5, station);
   shop.castShadow = true;
   mesh(new THREE.BoxGeometry(7.2, 2.2, 0.08), shopGlass, -15, 1.6, 18.96, station);
@@ -737,6 +919,7 @@ export function createCity(scene: THREE.Scene, night: boolean) {
   }
   scene.add(service);
   obstacles.push(new THREE.Box3(new THREE.Vector3(8.4, 0, 16.4), new THREE.Vector3(21.6, 5, 24.6)));
+  }
 
   // Street lights (instanced)
   const poleGeo = new THREE.CylinderGeometry(0.06, 0.1, 6.2, 8);
@@ -810,27 +993,29 @@ export function createCity(scene: THREE.Scene, night: boolean) {
   const cypressGeo = new THREE.ConeGeometry(0.7, 5.2, 8);
   cypressGeo.translate(0, 2.8, 0);
   let ti = 0;
-  for (const rd of roads) {
-    for (const c of [-45, -15, 15, 45]) {
-      for (const side of [-1, 1]) {
-        if (r() < 0.35) continue;
-        const grp = new THREE.Group();
-        const kind = r() < 0.25 ? 'cypress' : 'round';
-        if (kind === 'cypress') {
-          mesh(cypressGeo, leafMs[2], 0, 0, 0, grp).castShadow = true;
-        } else {
-          mesh(trunkGeo, trunkM, 0, 0, 0, grp);
-          const crown = mesh(canopyGeo, leafMs[ti % 3], 0, 3.6, 0, grp);
-          const sc = 1.7 + r() * 0.7;
-          crown.scale.set(sc, sc * 0.95, sc);
-          crown.castShadow = true;
-          const crown2 = mesh(canopyGeo, leafMs[(ti + 1) % 3], 0.5, 4.3, 0.3, grp);
-          crown2.scale.setScalar(sc * 0.65);
+  if (options.proceduralTrees !== false) {
+    for (const rd of roads) {
+      for (const c of [-45, -15, 15, 45]) {
+        for (const side of [-1, 1]) {
+          if (r() < 0.35) continue;
+          const grp = new THREE.Group();
+          const kind = r() < 0.25 ? 'cypress' : 'round';
+          if (kind === 'cypress') {
+            mesh(cypressGeo, leafMs[2], 0, 0, 0, grp).castShadow = true;
+          } else {
+            mesh(trunkGeo, trunkM, 0, 0, 0, grp);
+            const crown = mesh(canopyGeo, leafMs[ti % 3], 0, 3.6, 0, grp);
+            const sc = 1.7 + r() * 0.7;
+            crown.scale.set(sc, sc * 0.95, sc);
+            crown.castShadow = true;
+            const crown2 = mesh(canopyGeo, leafMs[(ti + 1) % 3], 0.5, 4.3, 0.3, grp);
+            crown2.scale.setScalar(sc * 0.65);
+          }
+          ti++;
+          grp.position.set(rd + side * 6.3, 0.2, c - side * 6 - 3);
+          scene.add(grp);
+          trees.push(grp);
         }
-        ti++;
-        grp.position.set(rd + side * 6.3, 0.2, c - side * 6 - 3);
-        scene.add(grp);
-        trees.push(grp);
       }
     }
   }
@@ -851,7 +1036,14 @@ export function createCity(scene: THREE.Scene, night: boolean) {
   bolls.count = bo;
   scene.add(bolls);
 
-  return { obstacles, trees, asphaltMaterial: asphaltMat };
+  return {
+    obstacles,
+    trees,
+    asphaltMaterial: asphaltMat,
+    pavementMaterial,
+    concreteMaterial,
+    brickMaterial,
+  };
 }
 
 function rubberMat() {

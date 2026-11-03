@@ -8,6 +8,7 @@ import { addFleetTrimKit, getDefaultFleetProfile, getFleetProfile } from './flee
 import type { FleetAssetId } from './fleetProfiles';
 import { resolveCabinProfile } from './vehicleCabin';
 import type { CabinProfile } from './vehicleCabin';
+import { isNearUniformRgba } from './paintPixels.js';
 
 export type { FleetAssetId } from './fleetProfiles';
 
@@ -18,8 +19,8 @@ const targetLengths: Record<FleetAssetId, number> = {
   pickup: 5.15,
   van: 4.75,
   classic: 4.8,
-  sport: 4.5,
-  hypercar: 4.7,
+  sport: 4.631,
+  hypercar: 4.631,
   'passenger-van': 5.05,
   'pickup-covered': 5.15,
 };
@@ -39,8 +40,8 @@ export function getFleetAssetLabel(id: FleetAssetId) {
     pickup: 'Innerscene açık kasalı pickup',
     van: 'Innerscene yüksek tavanlı panelvan',
     classic: 'Innerscene klasik sedan',
-    sport: 'Khronos Car Concept',
-    hypercar: 'Unity Fan 037 · CC0 konsept',
+    sport: 'Innerscene orta motorlu süper otomobil · CC0',
+    hypercar: 'Innerscene orta motorlu süper otomobil · CC0',
     'passenger-van': 'Innerscene yan camlı yolcu vanı',
     'pickup-covered': 'Innerscene tonneau kapaklı pickup',
   };
@@ -56,12 +57,14 @@ export function getFleetProfileLabel(profile: VehicleVisualProfile) {
 }
 
 export function getFleetAssetModelUrl(id: FleetAssetId) {
-  return `${basePath}api/vehicle-assets/${id}/model`;
+  return `${basePath}api/vehicle-assets/${id}/model?v=${FLEET_MODEL_REVISION}`;
 }
 
 export function getFleetAssetPreviewUrl(id: FleetAssetId) {
-  return `${basePath}api/vehicle-assets/${id}/preview`;
+  return `${basePath}api/vehicle-assets/${id}/preview?v=${FLEET_MODEL_REVISION}`;
 }
+
+export const FLEET_MODEL_REVISION = 'android-street-1k-v1';
 
 type AssetRole = 'paint' | 'brake' | 'headlight' | 'ordinary';
 type GeometryPart = { geometry: THREE.BufferGeometry; material: THREE.Material; role: AssetRole };
@@ -114,9 +117,50 @@ type MeshRecord = {
 
 const templatePromises = new Map<FleetAssetId, Promise<FleetTemplate>>();
 const previewPromises = new Map<FleetAssetId, Promise<string>>();
+const flatBaseColorMapCache = new WeakMap<THREE.Texture, boolean>();
 const templateQueue: Array<() => void> = [];
 let activeLoads = 0;
 const maxConcurrentLoads = 2;
+
+function hasFlatBaseColor(texture: THREE.Texture) {
+  const cached = flatBaseColorMapCache.get(texture);
+  if (cached !== undefined) return cached;
+
+  const image = texture.image as {
+    width?: number;
+    height?: number;
+    data?: ArrayLike<number>;
+  } | null;
+  const width = image?.width ?? 0;
+  const height = image?.height ?? 0;
+  if (!image || width < 1 || height < 1 || width > 1024 || height > 1024) {
+    flatBaseColorMapCache.set(texture, false);
+    return false;
+  }
+
+  let pixels: ArrayLike<number> | null = image.data ?? null;
+  if (!pixels) {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) {
+        flatBaseColorMapCache.set(texture, false);
+        return false;
+      }
+      context.drawImage(texture.image as CanvasImageSource, 0, 0, width, height);
+      pixels = context.getImageData(0, 0, width, height).data;
+    } catch {
+      flatBaseColorMapCache.set(texture, false);
+      return false;
+    }
+  }
+
+  const flat = pixels !== null && isNearUniformRgba(pixels, width, height, 2);
+  flatBaseColorMapCache.set(texture, flat);
+  return flat;
+}
 
 function enqueueTemplateLoad<T>(task: () => Promise<T>) {
   return new Promise<T>((resolve, reject) => {
@@ -181,7 +225,11 @@ function semanticDirection(records: MeshRecord[], bounds: THREE.Box3) {
 function materialRole(material: THREE.Material, objectName: string, id: FleetAssetId): AssetRole {
   const name = `${material.name} ${objectName}`.toLowerCase();
   const materialName = material.name.toLowerCase().trim();
-  if (/paint|body[_\s.-]*color/.test(materialName) || (id === 'classic' && /^(blue|body blue|car blue)$/.test(materialName))) return 'paint';
+  const surfaceName = `${materialName} ${objectName}`.toLowerCase();
+  const isPaintSurface = /paint|body[_\s.-]*(?:color|paint|work)|car[_\s.-]*body/.test(surfaceName);
+  const isNonPaintSurface = /glass|window|glazing|rubber|tire|tyre|wheel|rim|seat|interior|dashboard/.test(surfaceName);
+  if ((/paint|body[_\s.-]*color/.test(materialName) || isPaintSurface && !isNonPaintSurface)
+    || (id === 'classic' && /^(blue|body blue|car blue)$/.test(materialName))) return 'paint';
   if (/red.?lens|brake.?light|taillight|tail.?lamp/.test(name)) return 'brake';
   if (/clear.?lens|head.?lamp|head.?light|headlightcovers|projector|fog.?lamp/.test(name)) return 'headlight';
   return 'ordinary';
@@ -351,14 +399,6 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
         material.transmission = 0;
         material.thickness = 0;
       }
-      if (id === 'hypercar' && /^(?:glazing)?material\.002$/i.test(material.name.trim())) {
-        // This source mesh is the panoramic canopy, not repaintable bodywork.
-        material.transparent = true;
-        material.opacity = 0.18;
-        material.depthWrite = false;
-        material.roughness = 0.2;
-        material.metalness = 0.14;
-      }
       if (/glass|window|glazing/i.test(material.name)) {
         material.transparent = true;
         material.opacity = .72;
@@ -367,15 +407,22 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
         material.metalness = .08;
         material.envMapIntensity = 1.2;
       }
+      if (/rubber|tire|tyre/i.test(material.name)) {
+        material.roughness = Math.max(0.78, material.roughness);
+        material.metalness = 0;
+        if (material instanceof THREE.MeshPhysicalMaterial) material.clearcoat = 0;
+      }
+      if (/chrome|metal|alloy|rim|wheel[_ -]?metal/i.test(material.name)) {
+        material.metalness = Math.max(0.72, material.metalness);
+        material.roughness = Math.min(0.38, Math.max(0.2, material.roughness));
+      }
     }
   });
   const records = collectRecords(source);
   const sourceBounds = new THREE.Box3().makeEmpty();
   records.forEach((record) => sourceBounds.union(record.bounds));
   const sourceWheelCenters = collectWheelCenters(source, records);
-  const forward = id === 'hypercar'
-    ? new THREE.Vector3(0, 0, -1)
-    : semanticDirection(records, sourceBounds);
+  const forward = semanticDirection(records, sourceBounds);
   const targetForward = new THREE.Vector3(0, 0, -1);
   const normalizer = new THREE.Group();
   normalizer.add(source);
@@ -393,15 +440,11 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
   normalizer.position.set(-center.x * factor, -bounds.min.y * factor, -center.z * factor);
   normalizer.updateMatrixWorld(true);
   const glazingBounds = new THREE.Box3().makeEmpty();
-  const hypercarCanopyBounds = new THREE.Box3().makeEmpty();
   records.forEach((record) => {
     record.mesh.updateWorldMatrix(true, false);
     const normalizedBounds = new THREE.Box3().setFromObject(record.mesh);
     const searchable = `${record.name} ${record.materialNames.join(' ')}`.toLowerCase();
     if (/glass|window|glazing/.test(searchable)) glazingBounds.union(normalizedBounds);
-    if (id === 'hypercar' && record.materialNames.some((name) => /^(?:glazing)?material\.002$/i.test(name.trim()))) {
-      hypercarCanopyBounds.union(normalizedBounds);
-    }
   });
   const tires = sourceWheelCenters
     .map((point) => point.applyMatrix4(normalizer.matrixWorld));
@@ -482,10 +525,8 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
     wheels.forEach((wheel) => { wheel.position.y += groundCorrection; });
   }
   if (!glazingBounds.isEmpty()) glazingBounds.translate(new THREE.Vector3(0, groundCorrection, 0));
-  if (!hypercarCanopyBounds.isEmpty()) hypercarCanopyBounds.translate(new THREE.Vector3(0, groundCorrection, 0));
   const size = new THREE.Vector3(extent.x * factor, extent.y * factor, extent.z * factor);
-  const actualGlazing = id === 'hypercar' && !hypercarCanopyBounds.isEmpty() ? hypercarCanopyBounds : glazingBounds;
-  const cabinProfile = resolveCabinProfile(id, size.x, size.y, size.z, actualGlazing);
+  const cabinProfile = resolveCabinProfile(id, size.x, size.y, size.z, glazingBounds);
   normalizer.remove(source);
   source.traverse((object) => {
     if (object instanceof THREE.Mesh) object.geometry.dispose();
@@ -561,7 +602,10 @@ function cloneMaterial(
   }
   owned.add(material);
   if (role === 'paint') {
-    material.map = null;
+    // Drop only uniform base-color swatches (e.g. the source's red paint chip),
+    // so the chosen vehicle color drives the body. Keep every authored PBR
+    // detail map, including normal, roughness, metalness and non-flat albedo.
+    if (material.map && hasFlatBaseColor(material.map)) material.map = null;
     material.color.set(color);
     const physicalPaint = material as THREE.MeshPhysicalMaterial;
     physicalPaint.clearcoat = 0.78;

@@ -429,7 +429,7 @@ export default function GameHud({
           {screen === 'market' && (
             <section className="market-layout">
               <div className="market-toolbar">
-                <div className="section-intro"><span className="section-kicker">BUGÜNÜN İLANLARI</span><h2>Doğru araç, doğru başlangıç.</h2><p>{filteredCars.length} ilan listeleniyor</p><small className="catalogue-scale-note">50 model / versiyon · 10 temel 3D gövde</small></div>
+                 <div className="section-intro"><span className="section-kicker">BUGÜNÜN İLANLARI</span><h2>Doğru araç, doğru başlangıç.</h2><p>{filteredCars.length} ilan listeleniyor</p><small className="catalogue-scale-note">Gerçek GLB kaynakları · seçili araç modeline göre</small></div>
                 <div className="market-search-controls">
                   <label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Marka veya model ara" data-testid="input-market-search" /><span>/</span></label>
                   <label className="select-label market-class-filter">SINIF

@@ -5,6 +5,7 @@ import '@/game/game-app.css';
 import { readWorldPreferences, writeWorldPreferences } from '@/game/worldPreferences';
 import type { WorldPreferences } from '@/game/worldPreferences';
 import {
+  applyTestFunds,
   formatLira,
   getDailyLedger,
   getVehicleValue,
@@ -31,7 +32,7 @@ function loadSave(): GameSave {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return makeNewGame();
-    return validateSave(JSON.parse(raw)) ?? makeNewGame();
+    return applyTestFunds(validateSave(JSON.parse(raw)) ?? makeNewGame());
   } catch {
     return makeNewGame();
   }
@@ -78,6 +79,11 @@ function App() {
   );
 
   useEffect(() => {
+    const fundedSave = applyTestFunds(save);
+    if (fundedSave !== save) {
+      setSave(fundedSave);
+      return;
+    }
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(save));
       setSaveWarning(false);

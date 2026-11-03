@@ -4,3 +4,4 @@
 - [World lifecycle](world-lifecycle.md) — initialize traffic before collisions and keep live physics updates from rebuilding the scene; false impacts can cause GPU churn.
 - [Catalogue growth](catalogue-growth.md) — distinguish vehicle versions from source bodies; add new stock once without resurrecting purchased or sold cars.
 - [Cockpit fitting](cockpit-fitting.md) — fit interiors to the glazing envelope, not full-car bounds; check exterior clipping and the actual driver's view.
+- [Owned asset cancellation](owned-asset-serving.md) — browser reloads must not destroy a lazy storage SDK stream and crash the API.

@@ -38,8 +38,8 @@ const SPECS: Record<FleetAssetId, CabinSpec> = {
   pickup: { halfWidth: 0.69, z: [-0.78, 0.72], ceiling: 1.24, canopyY: 1.24, eye: [-0.32, 1.01, -0.5], steering: [-0.34, 0.71, -0.47], dashboard: [0, 0.65, -0.58], frontSeatZ: 0.04, rearSeatZ: 0.48, seats: 2 },
   van: { halfWidth: 0.72, z: [-1.03, 0.7], ceiling: 1.72, canopyY: 1.72, eye: [-0.34, 1.32, -0.48], steering: [-0.36, 0.88, -0.43], dashboard: [0, 0.8, -0.57], frontSeatZ: 0.02, rearSeatZ: 0.48, seats: 2 },
   classic: { halfWidth: 0.68, z: [-1.1, 1.08], ceiling: 1.4, canopyY: 1.4, eye: [-0.32, 1.14, -0.7], steering: [-0.34, 0.78, -0.65], dashboard: [0, 0.72, -0.78], frontSeatZ: -0.05, rearSeatZ: 0.73, seats: 4 },
-  sport: { halfWidth: 0.69, z: [-0.84, 0.88], ceiling: 1.16, canopyY: 1.16, eye: [-0.32, 0.97, -0.42], steering: [-0.34, 0.7, -0.39], dashboard: [0, 0.64, -0.49], frontSeatZ: 0.12, rearSeatZ: 0.52, seats: 2 },
-  hypercar: { halfWidth: 0.68, z: [-0.45, 1.05], ceiling: 1.05, canopyY: 1.05, eye: [-0.34, 0.965, -0.26], steering: [-0.34, 0.73, -0.2], dashboard: [0, 0.68, -0.31], frontSeatZ: 0.43, rearSeatZ: 0.76, seats: 2 },
+  sport: { halfWidth: 0.68, z: [-0.78, 1.04], ceiling: 1.08, canopyY: 1.08, eye: [-0.37, 1.02, 0.1], steering: [-0.37, 0.7, -0.4], dashboard: [0, 0.62, -0.58], frontSeatZ: 0.1, rearSeatZ: 0.72, seats: 2 },
+  hypercar: { halfWidth: 0.68, z: [-0.78, 1.04], ceiling: 1.08, canopyY: 1.08, eye: [-0.37, 1.02, 0.1], steering: [-0.37, 0.7, -0.4], dashboard: [0, 0.62, -0.58], frontSeatZ: 0.1, rearSeatZ: 0.72, seats: 2 },
   'passenger-van': { halfWidth: 0.73, z: [-1.2, 1.22], ceiling: 1.7, canopyY: 1.7, eye: [-0.34, 1.31, -0.78], steering: [-0.36, 0.87, -0.72], dashboard: [0, 0.79, -0.88], frontSeatZ: -0.25, rearSeatZ: 0.73, seats: 4 },
   'pickup-covered': { halfWidth: 0.7, z: [-0.86, 0.78], ceiling: 1.31, canopyY: 1.31, eye: [-0.33, 1.04, -0.51], steering: [-0.34, 0.74, -0.5], dashboard: [0, 0.67, -0.61], frontSeatZ: 0.03, rearSeatZ: 0.5, seats: 2 },
 };

@@ -47,6 +47,84 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getGetGameAssetUrl = (assetId: string,) => {
+
+
+
+
+  return `/api/game-assets/${assetId}`
+}
+
+/**
+ * Serves only the licensed import manifest from project App Storage. No arbitrary paths, uploads, or upstream URLs.
+ * @summary Download an approved project-owned city model or PBR texture
+ */
+export const getGameAsset = async (assetId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetGameAssetUrl(assetId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetGameAssetQueryKey = (assetId: string,) => {
+    return [
+    `/api/game-assets/${assetId}`
+    ] as const;
+    }
+
+
+export const getGetGameAssetQueryOptions = <TData = Awaited<ReturnType<typeof getGameAsset>>, TError = ErrorType<void>>(assetId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getGameAsset>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetGameAssetQueryKey(assetId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getGameAsset>>> = ({ signal }) => getGameAsset(assetId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: assetId !== null && assetId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getGameAsset>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetGameAssetQueryResult = NonNullable<Awaited<ReturnType<typeof getGameAsset>>>
+export type GetGameAssetQueryError = ErrorType<void>
+
+
+/**
+ * @summary Download an approved project-owned city model or PBR texture
+ */
+
+export function useGetGameAsset<TData = Awaited<ReturnType<typeof getGameAsset>>, TError = ErrorType<void>>(
+ assetId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getGameAsset>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetGameAssetQueryOptions(assetId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetVehicleAssetUrl = (assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered',
     kind: 'model' | 'preview',) => {
 
@@ -57,7 +135,7 @@ export const getGetVehicleAssetUrl = (assetId: 'sedan' | 'hatch' | 'suv' | 'pick
 }
 
 /**
- * Fixed allowlist of public CC0 and CC BY sources. No user-supplied upstream URLs are accepted.
+ * Fixed allowlist of licensed assets imported into project storage. No user-supplied upstream URLs are accepted.
  * @summary Download a licensed fleet model or its source preview
  */
 export const getVehicleAsset = async (assetId: 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered',

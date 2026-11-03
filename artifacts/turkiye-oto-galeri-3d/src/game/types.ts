@@ -172,6 +172,7 @@ export type NegotiationResult = {
 export type GameSave = {
   version: 1;
   catalogRevision: number;
+  testFundsRevision?: number;
   money: number;
   day: number;
   activeVehicleId: string;
@@ -444,11 +445,22 @@ MARKET_STOCK.push(
   })),
 );
 
+export const TEST_FUNDS_REVISION = 1;
+export const TEST_FUNDS_AMOUNT = 5_000_000;
+
+/** Apply the requested test balance once; later purchases must stay spent. */
+export function applyTestFunds(save: GameSave): GameSave {
+  return save.testFundsRevision === TEST_FUNDS_REVISION
+    ? save
+    : { ...save, money: TEST_FUNDS_AMOUNT, testFundsRevision: TEST_FUNDS_REVISION };
+}
+
 export function makeNewGame(): GameSave {
   return {
     version: 1,
     catalogRevision: CATALOG_REVISION,
-    money: 500_000,
+    testFundsRevision: TEST_FUNDS_REVISION,
+    money: TEST_FUNDS_AMOUNT,
     day: 1,
     activeVehicleId: STARTER_CAR.id,
     ownedCars: [normalizeVehicle({ ...STARTER_CAR, repairCost: 0 })],
@@ -642,6 +654,9 @@ export function validateSave(value: unknown): GameSave | null {
   return {
     version: 1,
     catalogRevision: CATALOG_REVISION,
+    testFundsRevision: candidate.testFundsRevision === TEST_FUNDS_REVISION
+      ? TEST_FUNDS_REVISION
+      : undefined,
     money: candidate.money,
     day: Math.floor(candidate.day),
     activeVehicleId: ids.has(candidate.activeVehicleId ?? '')

@@ -1,16 +1,8 @@
 Türkiye Oto Galeri 3D — Third-party visual assets
 
-Car Concept — Eric Chadwick, Darmstadt Graphics Group GmbH, 2024.
-CC BY 4.0 International: https://creativecommons.org/licenses/by/4.0/
-Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
-Based on a public-domain model by Unity Fan.
-Adaptations: game-scale normalization, paint tinting, animation bindings,
-and removal of trademarked emblems and license-plate artwork.
-No manufacturer affiliation or endorsement is claimed.
-
 Innerscene authored vehicle originals — CC0, public domain.
 Each source page confirms CC0. Vehicles are fetched from the same-origin
-allowlisted model service and cached by the browser after a successful load.
+owned asset service and cached by the browser after a successful load.
 
 Red four-door sedan — sedan and luxury classes:
 https://www.innerscene.com/tools/library/3d-parts/red-four-door-sedan-1d32e180
@@ -30,8 +22,10 @@ https://www.innerscene.com/tools/library/3d-parts/high-roof-cargo-panel-van-c4d5
 1980s-shaped sedan — classic class:
 https://www.innerscene.com/tools/library/3d-parts/sedan-car-42109739
 
-037 concept car — Unity Fan, CC0 / public domain.
-https://sketchfab.com/3d-models/free-concept-car-037-public-domain-cc0-646a3a31b0224379b6e767abc34d58dd
+Generic mid-engine closed-body supercar — Innerscene model
+generic-mid-engine-supercar-73f252c5, CC0 / public domain.
+Used by both existing sport and hypercar IDs so saves remain compatible.
+https://www.innerscene.com/tools/library/3d-parts/generic-mid-engine-supercar-73f252c5
 
 Passenger van with side windows — Innerscene, CC0 / public domain:
 https://www.innerscene.com/tools/library/3d-parts/passenger-van-with-side-windows-474dd4a2
@@ -39,12 +33,23 @@ https://www.innerscene.com/tools/library/3d-parts/passenger-van-with-side-window
 Crew-cab pickup with tonneau cover — Innerscene, CC0 / public domain:
 https://www.innerscene.com/tools/library/3d-parts/crew-cab-pickup-with-tonneau-cover-059c14f0
 
+City streetscape source models — Innerscene, CC0 / public domain:
+- garage-with-apartment-above-60d5222c (gallery and service garages):
+  https://www.innerscene.com/tools/library/3d-parts/garage-with-apartment-above-60d5222c
+- mediterranean-villa-3d-model-4658fb1b (Mediterranean villas):
+  https://www.innerscene.com/tools/library/3d-parts/mediterranean-villa-3d-model-4658fb1b
+- supermarket-building-52b858d3 (retail):
+  https://www.innerscene.com/tools/library/3d-parts/supermarket-building-52b858d3
+- residential-tower-ab650cbf (city landmark):
+  https://www.innerscene.com/tools/library/3d-parts/residential-tower-ab650cbf
+- mature-olive-tree-bc261a43 (mature 7 m olive trees):
+  https://www.innerscene.com/tools/library/3d-parts/mature-olive-tree-bc261a43
+
 Kloppenheim 06 Pure Sky and Asphalt 02 — Poly Haven.
 CC0: https://polyhaven.com/license
 Sources:
 https://polyhaven.com/a/kloppenheim_06_puresky
 https://polyhaven.com/a/asphalt_02
 
-Large model files are fetched server-side from the credited sources through
-the allowlisted same-origin asset service. Successful browser downloads are
-cached locally for later use.
+Owned model bytes are served through the same-origin asset service. Successful
+browser downloads are cached locally for later use.

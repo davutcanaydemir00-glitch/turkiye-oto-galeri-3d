@@ -1,22 +1,31 @@
-/** Public, licensed assets. Large files stay on the source CDN, not in Git. */
+/** Project-owned CC0 bytes are keyed by release to prevent stale CacheStorage hits. */
+const basePrefix = import.meta.env.BASE_URL || '/';
+const basePath = basePrefix.endsWith('/') ? basePrefix : `${basePrefix}/`;
+export const OWNED_GAME_ASSET_REVISION = 'android-street-1k-v1';
+
+export function getOwnedGameAssetUrl(id: string) {
+  return `${basePath}api/game-assets/${id}?v=${OWNED_GAME_ASSET_REVISION}`;
+}
+
 export const REALISM_ASSETS = {
-  vehicle: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/15cd02d304e54cb42a4db4eefe719f76190f4b68/Models/CarConcept/glTF-Binary/CarConcept.glb',
-  sky: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_puresky_1k.hdr',
-  asphaltColor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg',
-  asphaltNormal: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg',
-  asphaltRoughness: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_rough_1k.jpg',
+  sky: getOwnedGameAssetUrl('city-sky'),
+  asphaltColor: getOwnedGameAssetUrl('asphalt-color'),
+  asphaltNormal: getOwnedGameAssetUrl('asphalt-normal'),
+  asphaltRoughness: getOwnedGameAssetUrl('asphalt-roughness'),
+  pavementColor: getOwnedGameAssetUrl('pavement-color'),
+  pavementNormal: getOwnedGameAssetUrl('pavement-normal'),
+  pavementRoughness: getOwnedGameAssetUrl('pavement-roughness'),
+  concreteColor: getOwnedGameAssetUrl('concrete-color'),
+  concreteNormal: getOwnedGameAssetUrl('concrete-normal'),
+  concreteRoughness: getOwnedGameAssetUrl('concrete-roughness'),
+  brickColor: getOwnedGameAssetUrl('brick-color'),
+  brickNormal: getOwnedGameAssetUrl('brick-normal'),
+  brickRoughness: getOwnedGameAssetUrl('brick-roughness'),
   mountainRockColor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg',
   mountainRockNormal: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_nor_gl_1k.jpg',
 } as const;
 
 export const ASSET_CREDITS = [
-  {
-    title: 'Car Concept · spor / performans',
-    author: 'Eric Chadwick · Darmstadt Graphics Group GmbH, 2024',
-    license: 'CC BY 4.0',
-    url: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept',
-    changes: 'Oyun ölçeğine uyarlama, boya rengi, animasyon bağlantıları ve marka işaretlerini kaldırma.',
-  },
   {
     title: 'Kırmızı dört kapılı sedan · sedan / lüks',
     author: 'Innerscene',
@@ -60,11 +69,11 @@ export const ASSET_CREDITS = [
     changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
   },
   {
-    title: '037 konsept otomobil · hiper performans',
-    author: 'Unity Fan',
+    title: 'Orta motorlu kapalı gövdeli süper otomobil · sport / hypercar',
+    author: 'Innerscene · generic-mid-engine-supercar-73f252c5',
     license: 'CC0 · Kamu malı',
-    url: 'https://sketchfab.com/3d-models/free-concept-car-037-public-domain-cc0-646a3a31b0224379b6e767abc34d58dd',
-    changes: 'Oyun ölçeğine uyarlama, seçili boya rengi, tekerlek bağlantıları ve pist paketi geometrisi.',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/generic-mid-engine-supercar-73f252c5',
+    changes: 'Oyun ölçeğinde normalize edilen aynı CC0 gövde, iki kayıtlı model kimliğine atanır; paint tint, wheel spin/steer and source-specific cockpit fit.',
   },
   {
     title: 'Yan camlı yolcu vanı',
@@ -79,6 +88,41 @@ export const ASSET_CREDITS = [
     license: 'CC0 · Kamu malı',
     url: 'https://www.innerscene.com/tools/library/3d-parts/crew-cab-pickup-with-tonneau-cover-059c14f0',
     changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
+    title: 'Apartman üstü oto garajı · galeri / servis',
+    author: 'Innerscene · garage-with-apartment-above-60d5222c',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/garage-with-apartment-above-60d5222c',
+    changes: 'Yol ölçeğinde normalize edildi; geometri ve authored exterior materials korunur.',
+  },
+  {
+    title: 'Akdeniz villası · loggia / kiremit çatı',
+    author: 'Innerscene · mediterranean-villa-3d-model-4658fb1b',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/mediterranean-villa-3d-model-4658fb1b',
+    changes: 'Sokak çevresi yerleşimi; derin iç mobilyalar görünüm dışında tutulur.',
+  },
+  {
+    title: 'Perakende binası',
+    author: 'Innerscene · supermarket-building-52b858d3',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/supermarket-building-52b858d3',
+    changes: 'Sokak bloğuna sığacak ölçekte normalize edildi.',
+  },
+  {
+    title: 'Konut kulesi',
+    author: 'Innerscene · residential-tower-ab650cbf',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/residential-tower-ab650cbf',
+    changes: 'Çevresel skyline landmarkı; authored exterior detail is retained.',
+  },
+  {
+    title: 'Olgun zeytin ağacı · 7 m',
+    author: 'Innerscene · mature-olive-tree-bc261a43',
+    license: 'CC0 · Kamu malı',
+    url: 'https://www.innerscene.com/tools/library/3d-parts/mature-olive-tree-bc261a43',
+    changes: 'Paylaşılan geometry/materiallarla instanced, cull ve kalite kademeli.',
   },
   {
     title: 'Kloppenheim 06 Pure Sky · Asphalt 02',

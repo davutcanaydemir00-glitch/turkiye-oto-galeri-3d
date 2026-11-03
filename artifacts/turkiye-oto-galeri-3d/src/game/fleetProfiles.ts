@@ -32,10 +32,11 @@ const profiles: Record<VehicleVisualProfile, FleetProfile> = {
   'van-adventure': { assetId: 'passenger-van', trimLabel: 'Touring · tavan taşıyıcı', kit: 'touring', wheelScale: 1.025 },
   'classic-stock': { assetId: 'classic', trimLabel: 'Orijinal klasik', kit: 'stock', wheelScale: 1 },
   'classic-restomod': { assetId: 'classic', trimLabel: 'Restomod · krom ve alçak lip', kit: 'restomod', wheelScale: 1.035 },
+  // Both saved IDs stay distinct; the source-approved CC0 shell is shared.
   'sport-gt': { assetId: 'sport', trimLabel: 'Grand Tour · alçak etek', kit: 'street', wheelScale: 1.01 },
   'sport-track': { assetId: 'sport', trimLabel: 'Track · splitter ve arka kanat', kit: 'track', wheelScale: 1.035 },
-  'hypercar-road': { assetId: 'hypercar', trimLabel: '037 Road · parlak gövde', kit: 'street', wheelScale: 1 },
-  'hypercar-track': { assetId: 'hypercar', trimLabel: '037 Circuit · splitter ve kanat', kit: 'track', wheelScale: 1.025 },
+  'hypercar-road': { assetId: 'hypercar', trimLabel: 'Road · parlak gövde', kit: 'street', wheelScale: 1 },
+  'hypercar-track': { assetId: 'hypercar', trimLabel: 'Circuit · splitter ve kanat', kit: 'track', wheelScale: 1.025 },
 };
 const trimGeometryCache = new Map<string, THREE.BoxGeometry>();
 
@@ -69,8 +70,8 @@ export function getFleetProfileLabel(profile: VehicleVisualProfile) {
     pickup: 'Innerscene açık kasalı pickup',
     van: 'Innerscene yüksek tavanlı panelvan',
     classic: 'Innerscene klasik sedan',
-    sport: 'Khronos Car Concept',
-    hypercar: 'Unity Fan 037 · CC0 konsept',
+    sport: 'Innerscene orta motorlu süper otomobil · CC0',
+    hypercar: 'Innerscene orta motorlu süper otomobil · CC0',
     'passenger-van': 'Innerscene yan camlı yolcu vanı',
     'pickup-covered': 'Innerscene tonneau kapaklı pickup',
   };

@@ -40,6 +40,14 @@ assert.equal(world.resolveGraphicsQuality('automatic', 1200, 8), 'medium');
 assert.equal(world.resolveGraphicsQuality('high', 402, 2), 'high');
 
 const fresh = game.makeNewGame();
+assert.equal(fresh.money, 5_000_000);
+const beforeTestGrant = { ...fresh, money: 74_000, testFundsRevision: undefined };
+const funded = game.applyTestFunds(beforeTestGrant);
+assert.equal(funded.money, 5_000_000);
+assert.strictEqual(funded.ownedCars, beforeTestGrant.ownedCars, 'test money must preserve owned cars');
+assert.strictEqual(funded.marketCars, beforeTestGrant.marketCars, 'test money must preserve market stock');
+const spent = game.validateSave(JSON.parse(JSON.stringify({ ...funded, money: 4_500_000 })));
+assert.equal(game.applyTestFunds(spent).money, 4_500_000, 'reload must not refill spent test money');
 const legacy = structuredClone(fresh);
 delete legacy.ownedCars[0].cosmetics;
 const migrated = game.validateSave(legacy);

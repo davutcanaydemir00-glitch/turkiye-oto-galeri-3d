@@ -1,0 +1,420 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+  getOwnedGameAssetUrl,
+  loadCachedAsset,
+  OWNED_GAME_ASSET_REVISION,
+} from './realismAssets';
+
+export type CityAssetId = 'city-garage' | 'city-villa' | 'city-retail' | 'city-tower' | 'city-olive';
+export type CityAssetQuality = 'low' | 'medium' | 'high';
+
+type CityPlacement = {
+  id: Exclude<CityAssetId, 'city-olive'>;
+  x: number;
+  z: number;
+  rotation: number;
+  scale: number;
+};
+
+type CityBatch = {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+};
+
+type CityTemplate = {
+  batches: CityBatch[];
+  bounds: THREE.Box3;
+  instances: THREE.InstancedMesh[];
+};
+
+type TreePoint = { x: number; z: number; rotation: number; scale: number };
+
+// URL query revisions invalidate both browser HTTP and CacheStorage copies.
+export const GAME_ASSET_REVISION = OWNED_GAME_ASSET_REVISION;
+
+export function getGameAssetUrl(id: CityAssetId) {
+  return getOwnedGameAssetUrl(id);
+}
+
+const placements: CityPlacement[] = [
+  { id: 'city-garage', x: -15, z: -15, rotation: Math.PI, scale: 1 },
+  { id: 'city-garage', x: 15, z: 15, rotation: 0, scale: 1 },
+  { id: 'city-garage', x: -15, z: -45, rotation: Math.PI, scale: 1 },
+  { id: 'city-garage', x: 15, z: -45, rotation: 0, scale: 1 },
+  { id: 'city-villa', x: -45, z: -45, rotation: Math.PI / 2, scale: 1 },
+  { id: 'city-villa', x: 45, z: 45, rotation: -Math.PI / 2, scale: 1 },
+  { id: 'city-retail', x: 90, z: -15, rotation: 0, scale: 0.58 },
+  { id: 'city-tower', x: 82, z: 82, rotation: 0, scale: 0.7 },
+];
+
+function treePoints() {
+  const points: TreePoint[] = [];
+  const roads = [-60, -30, 0, 30, 60];
+  const along = [-45, -15, 15, 45];
+  roads.forEach((road, roadIndex) => {
+    along.forEach((z, segmentIndex) => {
+      for (const side of [-1, 1]) {
+        const offset = ((roadIndex * 7 + segmentIndex * 3 + Number(side > 0)) % 5) * 0.08;
+        points.push({
+          x: road + side * (6.35 + offset),
+          z: z - side * 7.5,
+          rotation: (roadIndex * 1.71 + segmentIndex * 0.83 + side) % (Math.PI * 2),
+          scale: 0.91 + ((roadIndex * 5 + segmentIndex * 2 + Number(side > 0)) % 5) * 0.045,
+        });
+      }
+    });
+  });
+  return points;
+}
+
+const CITY_TREE_POINTS = treePoints();
+const MODEL_LOAD_RADIUS: Record<CityAssetQuality, number> = { low: 55, medium: 78, high: 165 };
+const MODEL_UNLOAD_RADIUS: Record<CityAssetQuality, number> = { low: 72, medium: 98, high: 195 };
+const TREE_BUDGET: Record<CityAssetQuality, number> = { low: 3, medium: 6, high: 12 };
+const TREE_RADIUS: Record<CityAssetQuality, number> = { low: 48, medium: 90, high: 165 };
+const FURNITURE_NAME = /(?:^|[\s_.-])(?:furniture|bed|sofa|couch|chair|table|wardrobe|cabinet|kitchen|toilet|sink|desk|bookshelf)(?:$|[\s_.-])/i;
+const LIGHTING_HELPER = /^(?:collider|collision|occlusion|light[_ -]?blocker|helper|proxy)(?:[._ -]?\d+)?$/i;
+
+function parseGlb(data: ArrayBuffer) {
+  return new Promise<THREE.Group>((resolve, reject) => {
+    new GLTFLoader().parse(data, '', (gltf) => resolve(gltf.scene), reject);
+  });
+}
+
+function sliceGeometry(source: THREE.BufferGeometry, start: number, count: number) {
+  const sliced = new THREE.BufferGeometry();
+  const end = start + count;
+  Object.entries(source.attributes).forEach(([name, attribute]) => {
+    const array = attribute.array.slice(start * attribute.itemSize, end * attribute.itemSize);
+    sliced.setAttribute(name, new THREE.BufferAttribute(array, attribute.itemSize, attribute.normalized));
+  });
+  return sliced;
+}
+
+function mergeByMaterial(root: THREE.Group) {
+  const partsByMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const sourceGeometry = new Set<THREE.BufferGeometry>();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || !object.visible) return;
+    object.updateWorldMatrix(true, false);
+    const nonIndexed = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    const groups: Array<{ start: number; count: number; materialIndex: number }> = nonIndexed.groups.length
+      ? nonIndexed.groups
+      : [{ start: 0, count: nonIndexed.getAttribute('position').count, materialIndex: 0 }];
+    groups.forEach((group) => {
+      const material = materials[group.materialIndex ?? 0] ?? materials[0];
+      if (!material) return;
+      const geometry = sliceGeometry(nonIndexed, group.start, group.count);
+      geometry.applyMatrix4(object.matrixWorld);
+      const bucket = partsByMaterial.get(material) ?? [];
+      bucket.push(geometry);
+      partsByMaterial.set(material, bucket);
+    });
+    nonIndexed.dispose();
+    sourceGeometry.add(object.geometry);
+  });
+
+  const batches: CityBatch[] = [];
+  partsByMaterial.forEach((parts, material) => {
+    const geometry = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
+    if (!geometry) throw new Error(`Şehir modeli ${material.name} yüzeyleri birleştirilemedi.`);
+    if (parts.length > 1) parts.forEach((part) => part.dispose());
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    batches.push({ geometry, material });
+  });
+  sourceGeometry.forEach((geometry) => geometry.dispose());
+  return batches;
+}
+
+function normalizeRoot(root: THREE.Group, targetHeight?: number): CityTemplate {
+  root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(root);
+  if (bounds.isEmpty()) throw new Error('Şehir GLB dosyasında görünür model bulunamadı.');
+  const size = bounds.getSize(new THREE.Vector3());
+  const factor = targetHeight ? targetHeight / Math.max(size.y, 0.001) : 1;
+  root.scale.multiplyScalar(factor);
+  root.position.set(
+    root.position.x - (bounds.min.x + bounds.max.x) * 0.5 * factor,
+    root.position.y - bounds.min.y * factor,
+    root.position.z - (bounds.min.z + bounds.max.z) * 0.5 * factor,
+  );
+  root.updateMatrixWorld(true);
+  const normalizedBounds = new THREE.Box3().setFromObject(root);
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    object.castShadow = true;
+    object.receiveShadow = true;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach((material) => {
+      if (!(material instanceof THREE.MeshStandardMaterial)) return;
+      if (material instanceof THREE.MeshPhysicalMaterial && material.transmission > 0) {
+        // Keep real glass visible without mobile-wide transmission passes.
+        material.transmission = 0;
+        material.thickness = 0;
+      }
+      if (/glass|window|glazing/i.test(material.name)) {
+        material.transparent = true;
+        material.opacity = Math.min(material.opacity, 0.78);
+        material.depthWrite = false;
+        material.roughness = Math.max(0.14, material.roughness);
+        material.envMapIntensity = Math.max(1, material.envMapIntensity);
+      }
+    });
+  });
+  const batches = mergeByMaterial(root);
+  return { batches, bounds: normalizedBounds, instances: [] };
+}
+
+async function loadCityTemplate(id: CityAssetId, signal: AbortSignal, targetHeight?: number) {
+  const asset = await loadCachedAsset(getGameAssetUrl(id), signal);
+  try {
+    const response = await fetch(asset.url, { signal });
+    if (!response.ok) throw new Error(`Şehir varlığı alınamadı: ${id} (${response.status})`);
+    const root = await parseGlb(await response.arrayBuffer());
+    root.name = id;
+    root.traverse((object) => {
+      const names: string[] = [];
+      let cursor: THREE.Object3D | null = object;
+      while (cursor) {
+        if (cursor.name) names.push(cursor.name);
+        if (cursor === root) break;
+        cursor = cursor.parent;
+      }
+      if (names.some((name) => LIGHTING_HELPER.test(name.trim())) || FURNITURE_NAME.test(names.join(' '))) {
+        object.visible = false;
+      }
+    });
+    return normalizeRoot(root, targetHeight);
+  } finally {
+    asset.release();
+  }
+}
+
+function disposeTemplate(template: CityTemplate) {
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  template.batches.forEach(({ geometry, material }) => {
+    geometry.dispose();
+    materials.add(material);
+  });
+  materials.forEach((material) => {
+    Object.values(material).forEach((value) => {
+      if (value instanceof THREE.Texture) textures.add(value);
+    });
+    material.dispose();
+  });
+  textures.forEach((texture) => texture.dispose());
+}
+
+function instantiateBatches(
+  scene: THREE.Scene,
+  template: CityTemplate,
+  capacity: number,
+  quality: CityAssetQuality,
+  prefix: string,
+) {
+  const instances = template.batches.map(({ geometry, material }, index) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.name = `${prefix}:${index}`;
+    mesh.castShadow = quality === 'high';
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return mesh;
+  });
+  template.instances = instances;
+  return instances;
+}
+
+function makeTransform(x: number, z: number, rotation: number, scale: number, y = 0) {
+  const position = new THREE.Vector3(x, y, z);
+  const orientation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotation);
+  return new THREE.Matrix4().compose(position, orientation, new THREE.Vector3(scale, scale, scale));
+}
+
+function createTreeInstances(
+  scene: THREE.Scene,
+  template: CityTemplate,
+  quality: CityAssetQuality,
+) {
+  const instances = instantiateBatches(scene, template, TREE_BUDGET[quality], quality, 'city-olive-instanced');
+  let lastFocus = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const focus = (position: THREE.Vector3) => {
+    if (lastFocus.distanceToSquared(position) < 24 * 24) return;
+    lastFocus.copy(position);
+    const selected = CITY_TREE_POINTS
+      .map((point) => ({ point, distance: Math.hypot(point.x - position.x, point.z - position.z) }))
+      .filter(({ distance }) => distance <= TREE_RADIUS[quality])
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, TREE_BUDGET[quality]);
+    instances.forEach((mesh) => {
+      selected.forEach(({ point }, index) => {
+        mesh.setMatrixAt(index, makeTransform(point.x, point.z, point.rotation, point.scale, 0.04));
+      });
+      mesh.count = selected.length;
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+  };
+  focus(new THREE.Vector3());
+  return focus;
+}
+
+export function createCityAssetController(
+  scene: THREE.Scene,
+  obstacles: THREE.Box3[],
+  quality: CityAssetQuality,
+  onFailure: (id: CityAssetId, error: unknown) => void,
+  onLoadingChange?: (loading: boolean) => void,
+) {
+  const templates = new Map<CityAssetId, CityTemplate>();
+  const pending = new Map<CityAssetId, Promise<CityTemplate>>();
+  const failed = new Set<CityAssetId>();
+  const active = new Map<CityPlacement, THREE.Box3>();
+  const assetAbort = new AbortController();
+  const focusPosition = new THREE.Vector3();
+  let disposed = false;
+  let inflight = 0;
+  let treeFocus: ((position: THREE.Vector3) => void) | null = null;
+
+  const placementsFor = (id: CityAssetId) =>
+    [...active.keys()].filter((placement) => placement.id === id);
+
+  const syncInstances = (id: CityAssetId) => {
+    const template = templates.get(id);
+    if (!template) return;
+    const selected = id === 'city-olive' ? [] : placementsFor(id);
+    if (id === 'city-olive') return;
+    template.instances.forEach((mesh) => {
+      selected.forEach((placement, index) => {
+        mesh.setMatrixAt(index, makeTransform(
+          placement.x,
+          placement.z,
+          placement.rotation,
+          placement.scale,
+        ));
+      });
+      mesh.count = selected.length;
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+  };
+
+  const activateTemplate = (id: CityAssetId, template: CityTemplate) => {
+    if (id === 'city-olive') {
+      treeFocus = createTreeInstances(scene, template, quality);
+      treeFocus(focusPosition);
+      return;
+    }
+    const capacity = placements.filter((placement) => placement.id === id).length;
+    instantiateBatches(scene, template, capacity, quality, `${id}-instanced`);
+    syncInstances(id);
+  };
+
+  const updateFocus = (position: THREE.Vector3) => {
+    if (disposed) return;
+    focusPosition.copy(position);
+    treeFocus?.(position);
+    const loadRadius = MODEL_LOAD_RADIUS[quality];
+    const unloadRadius = MODEL_UNLOAD_RADIUS[quality];
+    const inRange = placements
+      .map((placement) => ({
+        placement,
+        distance: Math.hypot(placement.x - position.x, placement.z - position.z),
+      }))
+      .sort((a, b) => a.distance - b.distance);
+    const changed = new Set<CityAssetId>();
+
+    inRange.forEach(({ placement, distance }) => {
+      if (distance > loadRadius) return;
+      const template = templates.get(placement.id);
+      if (!template) {
+        request(placement.id);
+        return;
+      }
+      if (active.has(placement)) return;
+      const obstacle = template.bounds.clone().applyMatrix4(makeTransform(
+        placement.x,
+        placement.z,
+        placement.rotation,
+        placement.scale,
+      )).expandByScalar(0.32);
+      active.set(placement, obstacle);
+      obstacles.push(obstacle);
+      changed.add(placement.id);
+    });
+
+    active.forEach((obstacle, placement) => {
+      const distance = Math.hypot(placement.x - position.x, placement.z - position.z);
+      if (distance <= unloadRadius) return;
+      const index = obstacles.indexOf(obstacle);
+      if (index >= 0) obstacles.splice(index, 1);
+      active.delete(placement);
+      changed.add(placement.id);
+    });
+    changed.forEach(syncInstances);
+    templates.forEach((template, id) => {
+      if (id === 'city-olive') return;
+      const nearest = placements
+        .filter((placement) => placement.id === id)
+        .reduce((distance, placement) => Math.min(
+          distance,
+          Math.hypot(placement.x - position.x, placement.z - position.z),
+        ), Infinity);
+      if (nearest <= unloadRadius) return;
+      template.instances.forEach((mesh) => scene.remove(mesh));
+      disposeTemplate(template);
+      templates.delete(id);
+    });
+    request('city-olive', 7);
+    if (templates.has('city-olive')) treeFocus?.(position);
+  };
+
+  const request = (id: CityAssetId, targetHeight?: number) => {
+    if (templates.has(id) || pending.has(id) || failed.has(id) || disposed || inflight >= 2) return;
+    inflight++;
+    onLoadingChange?.(true);
+    const task = loadCityTemplate(id, assetAbort.signal, targetHeight).then((template) => {
+      if (disposed) {
+        disposeTemplate(template);
+        throw new DOMException('Şehir varlığı iptal edildi.', 'AbortError');
+      }
+      templates.set(id, template);
+      activateTemplate(id, template);
+      if (id !== 'city-olive') updateFocus(focusPosition);
+      return template;
+    }).catch((error: unknown) => {
+      if (!assetAbort.signal.aborted) {
+        failed.add(id);
+        onFailure(id, error);
+      }
+      throw error;
+    }).finally(() => {
+      inflight--;
+      pending.delete(id);
+      if (inflight === 0 && !disposed) onLoadingChange?.(false);
+    });
+    pending.set(id, task);
+    void task.catch(() => undefined);
+  };
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    assetAbort.abort();
+    active.forEach((obstacle) => {
+      const index = obstacles.indexOf(obstacle);
+      if (index >= 0) obstacles.splice(index, 1);
+    });
+    active.clear();
+    templates.forEach((template) => {
+      template.instances.forEach((mesh) => scene.remove(mesh));
+      disposeTemplate(template);
+    });
+    templates.clear();
+  };
+
+  return { updateFocus, dispose };
+}

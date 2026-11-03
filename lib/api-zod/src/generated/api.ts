@@ -9,7 +9,18 @@ import * as zod from 'zod';
 
 
 /**
- * Fixed allowlist of public CC0 and CC BY sources. No user-supplied upstream URLs are accepted.
+ * Serves only the licensed import manifest from project App Storage. No arbitrary paths, uploads, or upstream URLs.
+ * @summary Download an approved project-owned city model or PBR texture
+ */
+export const GetGameAssetParams = zod.object({
+  "assetId": zod.coerce.string()
+})
+
+export const GetGameAssetResponse = zod.unknown()
+
+
+/**
+ * Fixed allowlist of licensed assets imported into project storage. No user-supplied upstream URLs are accepted.
  * @summary Download a licensed fleet model or its source preview
  */
 export const GetVehicleAssetParams = zod.object({
