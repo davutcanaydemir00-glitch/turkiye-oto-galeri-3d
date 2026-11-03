@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import CityMap from './CityMap';
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
@@ -129,6 +130,7 @@ export default function GameWorld({
   const [retryNonce, setRetryNonce] = useState(0);
   const [fleetRetryNonce, setFleetRetryNonce] = useState(0);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [cityMapOpen, setCityMapOpen] = useState(false);
   const [cameraMode, setCameraMode] = useState<'follow' | 'exterior' | 'cockpit'>('follow');
   const [onFoot, setOnFoot] = useState(false);
   const [vehicleNearby, setVehicleNearby] = useState(false);
@@ -167,6 +169,15 @@ export default function GameWorld({
   const hornRef = useRef<() => void>(() => {});
   const cameraControlRef = useRef<() => void>(() => {});
   const stopInputRef = useRef<() => void>(() => {});
+  const setCityMapExpanded = useCallback((expanded: boolean) => {
+    if (expanded) {
+      activeRef.current = false;
+      stopInputRef.current();
+    } else {
+      activeRef.current = active && !creditsOpen;
+    }
+    setCityMapOpen(expanded);
+  }, [active, creditsOpen]);
   vehicleDynamicsRef.current = vehicle;
   marketCarsRef.current = marketCars;
   buyCallbackRef.current = onBuy;
@@ -233,7 +244,7 @@ export default function GameWorld({
     speedCallback.current = onSpeed;
     fuelCallback.current = onFuelUse;
     crashCallback.current = onCrash;
-    activeRef.current = active && !creditsOpen;
+    activeRef.current = active && !creditsOpen && !cityMapOpen;
     if (!activeRef.current) {
       stopInputRef.current();
       engineAudioRef.current?.update(vehicleDynamicsRef.current, {
@@ -248,7 +259,7 @@ export default function GameWorld({
     }
     colorRef.current = vehicle.color;
     fuelRef.current = vehicle.fuel;
-  }, [onSpeed, onFuelUse, onCrash, active, creditsOpen, vehicle.color, vehicle.fuel]);
+  }, [onSpeed, onFuelUse, onCrash, active, creditsOpen, cityMapOpen, vehicle.color, vehicle.fuel]);
 
   useEffect(() => {
     syncMarketDisplaysRef.current();
@@ -2241,9 +2252,6 @@ export default function GameWorld({
       // The browser may have released capture already.
     }
   };
-  const mapX = clamp(50 + (worldPosition.x / ISTANBUL_WORLD_BOUNDS) * 43, 7, 93);
-  const mapY = clamp(50 + (worldPosition.z / ISTANBUL_WORLD_BOUNDS) * 43, 7, 93);
-
   return (
     <div
       className={`world-frame ${active ? 'world-active' : ''} ${
@@ -2334,17 +2342,14 @@ export default function GameWorld({
         <span className="location-pulse" />
         {getRegionLabel(preferences.region)}
       </div>
-      {preferences.region === 'city' && <div className="world-minimap" aria-label={`İstanbul şehir haritası, x ${Math.round(worldPosition.x)}, z ${Math.round(worldPosition.z)}`}>
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <path d="M0 24h100M0 50h100M0 76h100M24 0v100M50 0v100M76 0v100" />
-          <path className="minimap-water" d="M91 0v100" />
-          <path className="minimap-coast" d="M87 0v100" />
-          <circle cx="50" cy="50" r="4" />
-        </svg>
-        <span className="minimap-market" style={{ left: '57.6%', top: '50%' }} aria-label="Oto pazarı" />
-        <span className="minimap-player" style={{ left: `${mapX}%`, top: `${mapY}%`, transform: `translate(-50%,-50%) rotate(${-positionElementRef.current.yaw}rad)` }} />
-        <span className="minimap-caption">{onFoot ? 'YAYA' : 'İSTANBUL'} · {Math.round(worldPosition.x)} / {Math.round(worldPosition.z)}</span>
-      </div>}
+      {preferences.region === 'city' && (
+        <CityMap
+          worldPosition={worldPosition}
+          yaw={positionElementRef.current.yaw}
+          onFoot={onFoot}
+          onExpandedChange={setCityMapExpanded}
+        />
+      )}
       <div className="world-car-tag">
         <span className="car-tag-dot" style={{ backgroundColor: vehicle.color }} />
         <span><strong>{vehicle.name}</strong><small>{modelStatus === 'ready' ? `${getFleetProfileLabel(vehicle.visualProfile ?? DEFAULT_VISUAL_PROFILE[vehicle.category])} · gerçek 3D model` : `${vehicle.category} · model hazırlanıyor`}</small></span>

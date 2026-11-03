@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createCityArchitectureLod } from './cityArchitectureLod';
 import {
   getOwnedGameAssetUrl,
   loadCachedAsset,
@@ -52,8 +53,8 @@ const placements: CityPlacement[] = [
   { id: 'city-retail', x: 140, z: 35, rotation: 0, scale: 0.72 },
   { id: 'city-retail', x: -210, z: 90, rotation: 0, scale: 0.62 },
   { id: 'city-tower', x: 160, z: -160, rotation: 0, scale: 0.82 },
-  { id: 'city-tower', x: -10, z: -210, rotation: Math.PI / 2, scale: 0.78 },
-  { id: 'city-tower', x: 40, z: -42, rotation: Math.PI / 2, scale: 0.74 },
+  { id: 'city-tower', x: -90, z: -210, rotation: Math.PI / 2, scale: 0.78 },
+  { id: 'city-tower', x: 100, z: -90, rotation: Math.PI / 2, scale: 0.74 },
   { id: 'city-tower', x: -390, z: -90, rotation: 0, scale: 0.85 },
   { id: 'city-tower', x: 400, z: -320, rotation: Math.PI / 2, scale: 0.82 },
 ];
@@ -294,15 +295,18 @@ export function createCityAssetController(
   quality: CityAssetQuality,
   onFailure: (id: CityAssetId, error: unknown) => void,
   onLoadingChange?: (loading: boolean) => void,
+  loadTemplate = loadCityTemplate,
 ) {
   const templates = new Map<CityAssetId, CityTemplate>();
   const pending = new Map<CityAssetId, Promise<CityTemplate>>();
   const failed = new Set<CityAssetId>();
   const active = new Map<CityPlacement, THREE.Box3>();
+  const architectureLod = createCityArchitectureLod(scene, placements, quality);
   const assetAbort = new AbortController();
   const focusPosition = new THREE.Vector3();
   let disposed = false;
   let inflight = 0;
+  let architectureDirty = false;
   let treeFocus: ((position: THREE.Vector3) => void) | null = null;
 
   const placementsFor = (id: CityAssetId) =>
@@ -341,6 +345,8 @@ export function createCityAssetController(
       treeFocus(focusPosition);
       return;
     }
+    architectureLod.setBounds(id, template.bounds);
+    architectureDirty = true;
     const capacity = placements.filter((placement) => placement.id === id).length;
     instantiateBatches(scene, template, capacity, quality, `${id}-instanced`);
     syncInstances(id);
@@ -386,6 +392,10 @@ export function createCityAssetController(
       changed.add(placement.id);
     });
     changed.forEach(syncInstances);
+    if (changed.size || architectureDirty) {
+      architectureLod.sync(new Set(active.keys()));
+      architectureDirty = false;
+    }
     templates.forEach((template, id) => {
       if (id === 'city-olive') return;
       const nearest = placements
@@ -407,7 +417,7 @@ export function createCityAssetController(
     if (templates.has(id) || pending.has(id) || failed.has(id) || disposed || inflight >= 2) return;
     inflight++;
     onLoadingChange?.(true);
-    const task = loadCityTemplate(id, assetAbort.signal, targetHeight).then((template) => {
+    const task = loadTemplate(id, assetAbort.signal, targetHeight).then((template) => {
       if (disposed) {
         disposeTemplate(template);
         throw new DOMException('Şehir varlığı iptal edildi.', 'AbortError');
@@ -426,6 +436,8 @@ export function createCityAssetController(
       inflight--;
       pending.delete(id);
       if (inflight === 0 && !disposed) onLoadingChange?.(false);
+      // Drain deferred work even when the player is standing still.
+      if (!disposed) updateFocus(focusPosition);
     });
     pending.set(id, task);
     void task.catch(() => undefined);
@@ -440,6 +452,7 @@ export function createCityAssetController(
       if (index >= 0) obstacles.splice(index, 1);
     });
     active.clear();
+    architectureLod.dispose();
     templates.forEach((template) => {
       template.instances.forEach((mesh) => scene.remove(mesh));
       disposeTemplate(template);

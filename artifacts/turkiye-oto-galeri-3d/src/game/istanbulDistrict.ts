@@ -7,6 +7,23 @@ export const ISTANBUL_WORLD_BOUNDS = 510;
 export const ISTANBUL_ROAD_SPACING = 60;
 export const ISTANBUL_TRAFFIC_HALF_SPAN = 480;
 export const ISTANBUL_MARKET_CENTER = new THREE.Vector3(90, 0, 0);
+// Buildings must not cover the authored destinations their map pins identify.
+const protectedPlaces = [
+  { x: 90, z: 0, halfWidth: 32, halfDepth: 35 }, // open market
+  { x: -15, z: 15, halfWidth: 14, halfDepth: 12 }, // fuel fixtures
+  { x: -15, z: -19, halfWidth: 15, halfDepth: 11 }, // dealership
+  { x: 15, z: 20.5, halfWidth: 10, halfDepth: 9 }, // service
+  { x: 45, z: 15, halfWidth: 7, halfDepth: 9 }, // wash
+  { x: 45, z: -45, halfWidth: 12, halfDepth: 12 }, // neighborhood mosque
+  { x: -10, z: -210, halfWidth: 18, halfDepth: 14 }, // mosque landmark
+  { x: 370, z: -370, halfWidth: 11, halfDepth: 11 }, // Galata silhouette
+];
+export function isProtectedCityPlot(x: number, z: number, width: number, depth: number) {
+  return protectedPlaces.some((place) =>
+    Math.abs(x - place.x) < width / 2 + place.halfWidth + 2 &&
+    Math.abs(z - place.z) < depth / 2 + place.halfDepth + 2,
+  );
+}
 export const ISTANBUL_START_POSITION = new THREE.Vector3(65, 0, 60);
 export const ISTANBUL_START_YAW = -Math.atan2(
   ISTANBUL_MARKET_CENTER.x - ISTANBUL_START_POSITION.x,
@@ -128,6 +145,10 @@ function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuild
         const width = 9 + seeded(footprintIndex + parcel * 5 + 2) * 7;
         const depth = 9 + seeded(footprintIndex + parcel * 8 + 1) * 8;
         const height = 10 + seeded(footprintIndex + parcel * 11 + 4) * 26;
+        if (isProtectedCityPlot(x, z, width, depth)) {
+          footprintIndex++;
+          continue;
+        }
         pos.set(x, height / 2 + 0.16, z);
         buildingScale.set(width, height, depth);
         bodies.push(m.compose(pos.clone(), new THREE.Quaternion(), buildingScale.clone()));
