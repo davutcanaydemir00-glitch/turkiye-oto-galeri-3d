@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createCityStreets } from './cityStreets';
+import { CITY_BUILDING_SETBACK, CITY_MARKET, CITY_MOSQUE, CITY_GALATA, CITY_ASPHALT_Y } from './cityLayout';
 
 export type MarketBay = { position: THREE.Vector3; rotation: number };
 export type ExpandedDistrict = { obstacles: THREE.Box3[]; marketBays: MarketBay[] };
@@ -6,17 +8,17 @@ export type AuthoredBuildingSite = { x: number; z: number; clearance: number };
 export const ISTANBUL_WORLD_BOUNDS = 510;
 export const ISTANBUL_ROAD_SPACING = 60;
 export const ISTANBUL_TRAFFIC_HALF_SPAN = 480;
-export const ISTANBUL_MARKET_CENTER = new THREE.Vector3(90, 0, 0);
+export const ISTANBUL_MARKET_CENTER = new THREE.Vector3(CITY_MARKET.x, CITY_ASPHALT_Y, CITY_MARKET.z);
 // Buildings must not cover the authored destinations their map pins identify.
 const protectedPlaces = [
-  { x: 90, z: 0, halfWidth: 32, halfDepth: 35 }, // open market
+  { ...CITY_MARKET, halfWidth: 26, halfDepth: 26 }, // open market
   { x: -15, z: 15, halfWidth: 14, halfDepth: 12 }, // fuel fixtures
   { x: -15, z: -19, halfWidth: 15, halfDepth: 11 }, // dealership
   { x: 15, z: 20.5, halfWidth: 10, halfDepth: 9 }, // service
   { x: 45, z: 15, halfWidth: 7, halfDepth: 9 }, // wash
   { x: 45, z: -45, halfWidth: 12, halfDepth: 12 }, // neighborhood mosque
-  { x: -10, z: -210, halfWidth: 18, halfDepth: 14 }, // mosque landmark
-  { x: 370, z: -370, halfWidth: 11, halfDepth: 11 }, // Galata silhouette
+  { ...CITY_MOSQUE, halfWidth: 18, halfDepth: 14 }, // mosque landmark
+  { ...CITY_GALATA, halfWidth: 11, halfDepth: 11 }, // Galata silhouette
 ];
 export function isProtectedCityPlot(x: number, z: number, width: number, depth: number) {
   return protectedPlaces.some((place) =>
@@ -57,60 +59,11 @@ function instanced(scene: THREE.Scene, geometry: THREE.BufferGeometry, material:
   return mesh;
 }
 
-function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuildingSites: readonly AuthoredBuildingSite[]) {
-  const asphalt = new THREE.MeshStandardMaterial({ color: '#343b3c', roughness: 0.92 });
-  const sidewalk = new THREE.MeshStandardMaterial({ color: '#948f83', roughness: 0.96 });
-  const curb = new THREE.MeshStandardMaterial({ color: '#c2bba9', roughness: 0.9 });
-  const roadGeo = new THREE.PlaneGeometry(11, 1).rotateX(-Math.PI / 2);
-  const roadMatrices: THREE.Matrix4[] = [];
-  const dashMatrices: THREE.Matrix4[] = [];
-  const sidewalkMatrices: THREE.Matrix4[] = [];
-  const curbMatrices: THREE.Matrix4[] = [];
+function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuildingSites: readonly AuthoredBuildingSite[], asphalt?: THREE.Material) {
+  createCityStreets(scene, obstacles, asphalt);
   const q = new THREE.Quaternion();
   const m = new THREE.Matrix4();
   const pos = new THREE.Vector3();
-  for (let i = -8; i <= 8; i++) {
-    const axis = i * 60;
-    if (Math.abs(axis) > 95) {
-      pos.set(axis, 0.018, 0);
-      roadMatrices.push(m.compose(pos.clone(), q, new THREE.Vector3(1, 1, 1000)));
-    }
-    for (let z = -465; z <= 465; z += 15) {
-      if (Math.abs(axis) > 95) {
-        pos.set(axis, 0.035, z);
-        dashMatrices.push(m.compose(pos.clone(), q, new THREE.Vector3(0.06, 1, 3.8)));
-      }
-      if (Math.abs(axis) <= 95 && Math.abs(z) <= 95) continue;
-      for (const side of [-1, 1]) {
-        pos.set(axis + side * 6.2, 0.08, z);
-        sidewalkMatrices.push(m.compose(pos.clone(), q, new THREE.Vector3(0.36, 1, 14.8)));
-        pos.set(axis + side * 6.42, 0.12, z);
-        curbMatrices.push(m.compose(pos.clone(), q, new THREE.Vector3(0.2, 1, 14.8)));
-      }
-    }
-  }
-  const horizontalRoads: THREE.Matrix4[] = [];
-  for (let zIndex = -8; zIndex <= 8; zIndex++) {
-    const z = zIndex * 60;
-    if (Math.abs(z) <= 95) {
-      for (const side of [-1, 1]) {
-        const start = side < 0 ? -480 : 120;
-        pos.set((start + (side < 0 ? -120 : 480)) / 2, 0.018, z);
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-        horizontalRoads.push(m.compose(pos.clone(), q.clone(), new THREE.Vector3(1, 1, 360)));
-        q.identity();
-      }
-    } else {
-      pos.set(0, 0.018, z);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-      horizontalRoads.push(m.compose(pos.clone(), q.clone(), new THREE.Vector3(1, 1, 960)));
-      q.identity();
-    }
-  }
-  instanced(scene, roadGeo, asphalt, roadMatrices.concat(horizontalRoads));
-  instanced(scene, new THREE.BoxGeometry(1, 0.02, 4), new THREE.MeshStandardMaterial({ color: '#d5cfba', roughness: 0.82 }), dashMatrices);
-  instanced(scene, new THREE.BoxGeometry(1, 0.2, 1), sidewalk, sidewalkMatrices);
-  instanced(scene, new THREE.BoxGeometry(1, 0.24, 1), curb, curbMatrices);
 
   const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
   const bodyMat = new THREE.MeshStandardMaterial({ color: '#ded2bd', roughness: 0.9, vertexColors: true });
@@ -140,20 +93,28 @@ function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuild
       )) continue;
       const parcels = 2 + Math.floor(seeded(footprintIndex + 5) * 2);
       for (let parcel = 0; parcel < parcels; parcel++) {
-        const x = bx + 13 + seeded(footprintIndex * 3 + parcel) * 34;
-        const z = bz + 13 + seeded(footprintIndex * 7 + parcel + 2) * 34;
+        let x = bx + 13 + seeded(footprintIndex * 3 + parcel) * 34;
+        let z = bz + 13 + seeded(footprintIndex * 7 + parcel + 2) * 34;
         const width = 9 + seeded(footprintIndex + parcel * 5 + 2) * 7;
         const depth = 9 + seeded(footprintIndex + parcel * 8 + 1) * 8;
+        x = Math.max(bx + CITY_BUILDING_SETBACK + width / 2, Math.min(bx + 60 - CITY_BUILDING_SETBACK - width / 2, x));
+        z = Math.max(bz + CITY_BUILDING_SETBACK + depth / 2, Math.min(bz + 60 - CITY_BUILDING_SETBACK - depth / 2, z));
         const height = 10 + seeded(footprintIndex + parcel * 11 + 4) * 26;
         if (isProtectedCityPlot(x, z, width, depth)) {
           footprintIndex++;
           continue;
         }
-        pos.set(x, height / 2 + 0.16, z);
+        if (obstacles.some((existing) => existing.max.y > 8 &&
+          x + width / 2 + 1 > existing.min.x && x - width / 2 - 1 < existing.max.x &&
+          z + depth / 2 + 1 > existing.min.z && z - depth / 2 - 1 < existing.max.z)) {
+          footprintIndex++;
+          continue;
+        }
+        pos.set(x, height / 2 - 0.05, z);
         buildingScale.set(width, height, depth);
         bodies.push(m.compose(pos.clone(), new THREE.Quaternion(), buildingScale.clone()));
         bodyColors.push(new THREE.Color(colors[Math.floor(seeded(footprintIndex + parcel * 13 + 6) * colors.length)]));
-        pos.set(x, height + 0.34, z);
+        pos.set(x, height + 0.09, z);
         roofs.push(m.compose(pos.clone(), new THREE.Quaternion(), new THREE.Vector3(width + 0.45, 0.28, depth + 0.45)));
         roofColors.push(new THREE.Color('#6d6258'));
         const front = z + depth / 2 + 0.08;
@@ -241,8 +202,8 @@ function addSuspensionBridge(scene: THREE.Scene) {
 function addGalataAndMosque(scene: THREE.Scene) {
   const stone = new THREE.MeshStandardMaterial({ color: '#ad987a', roughness: 0.82 });
   const darkStone = new THREE.MeshStandardMaterial({ color: '#827362', roughness: 0.82 });
-  const towerX = 370;
-  const towerZ = -370;
+  const towerX = CITY_GALATA.x;
+  const towerZ = CITY_GALATA.z;
   const tower = new THREE.Group();
   tower.name = 'galata-tower-landmark';
   const base = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8.2, 34, 18), stone);
@@ -258,7 +219,7 @@ function addGalataAndMosque(scene: THREE.Scene) {
   scene.add(tower);
   tower.updateMatrixWorld(true);
   const towerBounds = new THREE.Box3().setFromObject(tower).expandByScalar(1.2);
-  const mosqueX = -10;
+  const mosqueX = CITY_MOSQUE.x;
   const mosqueZ = -210;
   const dome = new THREE.Mesh(new THREE.SphereGeometry(8, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), stone);
   dome.position.set(mosqueX, 8, mosqueZ);
@@ -373,9 +334,9 @@ function addDistantSkyline(scene: THREE.Scene) {
 }
 
 function addMarket(scene: THREE.Scene, obstacles: THREE.Box3[]) {
-  const centerX = 90;
-  const centerZ = 0;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(56, 56), new THREE.MeshStandardMaterial({ color: '#88877e', roughness: 0.94 }));
+  const centerX = CITY_MARKET.x;
+  const centerZ = CITY_MARKET.z;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), new THREE.MeshStandardMaterial({ color: '#88877e', roughness: 0.94 }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(centerX, 0.025, centerZ);
   scene.add(ground);
@@ -385,11 +346,11 @@ function addMarket(scene: THREE.Scene, obstacles: THREE.Box3[]) {
   const marketBays: MarketBay[] = [];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
-  for (const x of [72, 90, 108]) {
-    for (const z of [-18, 0, 18]) {
+  for (const x of [76, 90, 104]) {
+    for (const z of [16, 30, 44]) {
       bayMatrices.push(m.compose(new THREE.Vector3(x - 5.4, 0.07, z), q, new THREE.Vector3(1, 1, 1)).clone());
       bayMatrices.push(m.compose(new THREE.Vector3(x + 5.4, 0.07, z), q, new THREE.Vector3(1, 1, 1)).clone());
-      marketBays.push({ position: new THREE.Vector3(x, 0, z), rotation: 0 });
+      marketBays.push({ position: new THREE.Vector3(x, CITY_ASPHALT_Y, z), rotation: 0 });
     }
   }
   instanced(scene, lineGeo, yellow, bayMatrices);
@@ -397,11 +358,12 @@ function addMarket(scene: THREE.Scene, obstacles: THREE.Box3[]) {
   const postMaterial = new THREE.MeshStandardMaterial({ color: '#343b3b', metalness: 0.55, roughness: 0.5 });
   for (const x of [68, 112]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 8.5, 0.35), postMaterial);
-    post.position.set(x, 4.25, -31);
+    post.position.set(x, 4.25 + CITY_ASPHALT_Y, 54);
     sign.add(post);
+    obstacles.push(new THREE.Box3(new THREE.Vector3(x - .25, CITY_ASPHALT_Y, 53.75), new THREE.Vector3(x + .25, 8.6, 54.25)));
   }
   const panel = new THREE.Mesh(new THREE.BoxGeometry(48, 2.1, 0.5), new THREE.MeshStandardMaterial({ color: '#294947', roughness: 0.6 }));
-  panel.position.set(90, 8.2, -31);
+  panel.position.set(90, 8.2, 54);
   sign.add(panel);
   // Directional type is drawn into a modest canvas texture, not a screen-space overlay.
   const canvas = document.createElement('canvas');
@@ -417,22 +379,20 @@ function addMarket(scene: THREE.Scene, obstacles: THREE.Box3[]) {
     ctx.textBaseline = 'middle';
     ctx.fillText('İSTANBUL OTO PAZARI', 256, 33);
     const text = new THREE.Mesh(new THREE.PlaneGeometry(42, 1.8), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) }));
-    text.position.set(90, 8.2, -30.73);
+    text.position.set(90, 8.2, 54.27);
     sign.add(text);
   }
   scene.add(sign);
-  obstacles.push(new THREE.Box3(new THREE.Vector3(118, 0, -60), new THREE.Vector3(182, 0.2, 60)));
-  // Keep the floor collider shallow and omit the stall sign from car access.
-  obstacles.pop();
   return marketBays;
 }
 
 export function createIstanbulDistrict(
   scene: THREE.Scene,
   authoredBuildingSites: readonly AuthoredBuildingSite[] = [],
+  asphalt?: THREE.Material,
 ): ExpandedDistrict {
   const obstacles: THREE.Box3[] = [];
-  addUrbanGrid(scene, obstacles, authoredBuildingSites);
+  addUrbanGrid(scene, obstacles, authoredBuildingSites, asphalt);
   addGalataAndMosque(scene);
   addDistantSkyline(scene);
   obstacles.push(...(scene.userData.istanbulLandmarkObstacles as THREE.Box3[]));

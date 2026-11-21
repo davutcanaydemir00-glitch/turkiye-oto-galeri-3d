@@ -609,12 +609,13 @@ export function createCity(
     proceduralLandmarks?: boolean;
     proceduralFacilities?: boolean;
     serviceFixtures?: boolean;
+    streetGrid?: boolean;
   } = {},
 ) {
   const obstacles: THREE.Box3[] = [];
   const trees: THREE.Group[] = [];
   const r = rng(404);
-  const roads = [-60, -30, 0, 30, 60];
+  const roads = options.streetGrid === false ? [] : [-60, -30, 0, 30, 60];
 
   // Ground
   const concreteMaterial = new THREE.MeshStandardMaterial({
@@ -623,12 +624,13 @@ export function createCity(
     roughness: 0.96,
   });
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(1200, 1200),
+    new THREE.PlaneGeometry(options.streetGrid === false ? 1050 : 1200, 1200),
     concreteMaterial,
   );
   concreteMaterial.map!.repeat.set(120, 120);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.05;
+  if (options.streetGrid === false) ground.position.x = -75;
   ground.receiveShadow = true;
   scene.add(ground);
 

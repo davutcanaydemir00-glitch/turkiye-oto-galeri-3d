@@ -43,11 +43,11 @@ assert.ok(
   'nearby view separates close scene-authored service pins for legibility',
 );
 
-assert.deepEqual([byId.get('market')?.x, byId.get('market')?.z], [90, 0], 'market matches ISTANBUL_MARKET_CENTER');
+assert.deepEqual([byId.get('market')?.x, byId.get('market')?.z], [90, 30], 'market matches ISTANBUL_MARKET_CENTER');
 assert.deepEqual([byId.get('fuel')?.x, byId.get('fuel')?.z], [-15, 15], 'fuel fixture matches sceneKit station block');
 assert.deepEqual([byId.get('wash')?.x, byId.get('wash')?.z], [45, 15], 'wash fixture matches sceneKit wash bay');
 assert.deepEqual([byId.get('dealer')?.x, byId.get('dealer')?.z], [-15, -19], 'dealership matches sceneKit building center');
 assert.deepEqual([byId.get('service')?.x, byId.get('service')?.z], [15, 20.5], 'service matches sceneKit garage center');
-assert.deepEqual([byId.get('galata')?.x, byId.get('galata')?.z], [370, -370], 'Galata matches istanbulDistrict landmark');
-assert.deepEqual([byId.get('mosque')?.x, byId.get('mosque')?.z], [-10, -210], 'mosque matches istanbulDistrict landmark');
+assert.deepEqual([byId.get('galata')?.x, byId.get('galata')?.z], [390, -390], 'Galata matches istanbulDistrict landmark');
+assert.deepEqual([byId.get('mosque')?.x, byId.get('mosque')?.z], [-30, -210], 'mosque matches istanbulDistrict landmark');
 assert.deepEqual([byId.get('minaret')?.x, byId.get('minaret')?.z], [50.8, -50.8], 'minaret matches sceneKit landmark');

@@ -7,4 +7,4 @@
 - [Owned asset cancellation](owned-asset-serving.md) — browser reloads must not destroy a lazy storage SDK stream and crash the API.
 - [Large canvas rendering](large-canvas-render-budget.md) — Android targets can appear in 7K canvas iframes; cap total render pixels, not only DPR.
 - [Large binary reads](large-binary-reads.md) — Chromium Blob conversion can fail after a valid download; isolate conversion before blaming or simplifying the source model.
-- [World visibility](world-visibility.md) — streaming changes detail, not city presence; protect landmark/service footprints and keep map pins aligned with the scene.
+- [World visibility](world-visibility.md) — share one road grid; streaming changes detail, not city presence; protect destinations and align map pins.

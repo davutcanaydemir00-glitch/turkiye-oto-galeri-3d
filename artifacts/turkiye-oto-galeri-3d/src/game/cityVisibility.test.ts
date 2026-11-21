@@ -4,7 +4,7 @@ import { createCityArchitectureLod } from './cityArchitectureLod';
 import { createCityAssetController } from './cityAssets';
 import { isProtectedCityPlot } from './istanbulDistrict';
 
-for (const [x, z] of [[90, 0], [-15, 15], [45, 15], [-10, -210], [370, -370]]) {
+for (const [x, z] of [[90, 30], [-15, 15], [45, 15], [-30, -210], [390, -390]]) {
   assert.ok(isProtectedCityPlot(x, z, 14, 14), `Destinations must not be covered by generated buildings: ${x}/${z}`);
 }
 assert.equal(isProtectedCityPlot(270, 270, 12, 12), false, 'Ordinary blocks still contain buildings');
@@ -14,18 +14,23 @@ const sites = [
   { id: 'city-garage' as const, x: -330, z: 210, rotation: 0, scale: 0.9 },
 ];
 const scene = new THREE.Scene();
-const lod = createCityArchitectureLod(scene, sites, 'low');
+const proxyObstacles: THREE.Box3[] = [];
+const lod = createCityArchitectureLod(scene, sites, 'low', proxyObstacles);
 const body = scene.getObjectByName('city-architecture-distance-lod:0') as THREE.InstancedMesh;
 assert.equal(body.count, 2, 'Far reserved sites must be visible before any GLB finishes');
+assert.equal(proxyObstacles.length, 2, 'visible fallback buildings must collide before their downloads finish');
 const matrix = new THREE.Matrix4();
 body.getMatrixAt(0, matrix);
-assert.ok(new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(new THREE.Vector3(400, 86.95 * .82 / 2, -320)) < .001);
+assert.ok(new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(new THREE.Vector3(400, 86.95 * .82 / 2 - .05, -320)) < .001);
 lod.sync(new Set([sites[0]]));
 assert.equal(body.count, 1, 'Detailed and distant versions must not overlap');
+assert.equal(proxyObstacles.length, 1, 'a detailed building replaces rather than doubles its fallback collider');
 lod.sync(new Set());
 assert.equal(body.count, 2, 'Unloading detail must restore the distant silhouette');
+assert.equal(proxyObstacles.length, 2, 'unloading detail preserves the building collision boundary');
 lod.dispose();
 assert.equal(scene.children.length, 0);
+assert.equal(proxyObstacles.length, 0);
 
 const loaded = new Set<string>();
 const errors: unknown[] = [];

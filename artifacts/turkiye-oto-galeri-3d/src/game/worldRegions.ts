@@ -345,7 +345,7 @@ export function getRegionLabel(region: WorldRegion) {
   })[region];
 }
 
-export function addCityTrafficSignals(scene: THREE.Scene) {
+export function addCityTrafficSignals(scene: THREE.Scene, obstacles: THREE.Box3[] = []) {
   const signals: THREE.Group[] = [];
   const poleMaterial = new THREE.MeshStandardMaterial({ color: '#454b4a', metalness: 0.68, roughness: 0.42 });
   const housingMaterial = new THREE.MeshStandardMaterial({ color: '#242a29', roughness: 0.62 });
@@ -354,7 +354,7 @@ export function addCityTrafficSignals(scene: THREE.Scene) {
     amber: new THREE.MeshStandardMaterial({ color: '#423b29', emissive: '#f0b14a', emissiveIntensity: 0.16 }),
     green: new THREE.MeshStandardMaterial({ color: '#293a30', emissive: '#67c88a', emissiveIntensity: 0.16 }),
   };
-  for (const [x, z] of [[5.5, -4.5], [-35.5, -4.5], [5.5, 25.5], [-35.5, 25.5]] as const) {
+  for (const [x, z] of [[7.35, -7.35], [-7.35, -7.35], [7.35, 7.35], [-7.35, 7.35]] as const) {
     const group = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 5.8, 8), poleMaterial);
     pole.position.set(x, 2.9, z);
@@ -370,6 +370,8 @@ export function addCityTrafficSignals(scene: THREE.Scene) {
       lamps.push(lamp);
     });
     group.userData.lamps = lamps;
+    group.position.y = .2;
+    obstacles.push(new THREE.Box3(new THREE.Vector3(x - .2, .2, z - .2), new THREE.Vector3(x + .2, 5.8, z + .2)));
     scene.add(group);
     signals.push(group);
   }

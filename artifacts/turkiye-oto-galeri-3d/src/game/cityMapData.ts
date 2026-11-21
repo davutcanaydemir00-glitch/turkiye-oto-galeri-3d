@@ -1,4 +1,5 @@
 import { ISTANBUL_ROAD_SPACING, ISTANBUL_WORLD_BOUNDS } from './istanbulDistrict';
+import { CITY_MARKET, CITY_MOSQUE, CITY_GALATA } from './cityLayout';
 
 export type CityMapPoint = { x: number; z: number };
 export type CityMapView = 'city' | 'nearby';
@@ -13,13 +14,13 @@ export type CityMapPlace = CityMapPoint & {
  * from sceneKit.ts and istanbulDistrict.ts, in Three.js world metres.
  */
 export const CITY_MAP_PLACES: readonly CityMapPlace[] = [
-  { id: 'market', label: 'Oto pazarı', kind: 'market', x: 90, z: 0 },
+  { id: 'market', label: 'Oto pazarı', kind: 'market', ...CITY_MARKET },
   { id: 'fuel', label: 'Akaryakıt', kind: 'fuel', x: -15, z: 15 },
   { id: 'wash', label: 'Oto yıkama', kind: 'wash', x: 45, z: 15 },
   { id: 'dealer', label: 'Türkiye Oto Galeri', kind: 'dealer', x: -15, z: -19 },
   { id: 'service', label: 'Oto servis', kind: 'service', x: 15, z: 20.5 },
-  { id: 'galata', label: 'Galata Kulesi', kind: 'landmark', x: 370, z: -370 },
-  { id: 'mosque', label: 'Cami', kind: 'landmark', x: -10, z: -210 },
+  { id: 'galata', label: 'Galata Kulesi', kind: 'landmark', ...CITY_GALATA },
+  { id: 'mosque', label: 'Cami', kind: 'landmark', ...CITY_MOSQUE },
   { id: 'minaret', label: 'Minare', kind: 'landmark', x: 50.8, z: -50.8 },
 ];
 

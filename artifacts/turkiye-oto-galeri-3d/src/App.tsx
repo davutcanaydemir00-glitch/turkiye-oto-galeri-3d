@@ -3,6 +3,7 @@ import GameHud from '@/components/GameHud';
 import GameWorld from '@/game/GameWorld';
 import '@/game/game-app.css';
 import { purchaseMarketVehicle } from '@/game/journeyRules';
+import { acceptWorldBuyer, buyerOffer, type WorldParkingPose } from '@/game/worldTrading';
 import { readWorldPreferences, writeWorldPreferences } from '@/game/worldPreferences';
 import type { WorldPreferences } from '@/game/worldPreferences';
 import {
@@ -108,11 +109,13 @@ function App() {
     }));
   };
 
-  const buyCar = (id: string, negotiatedPrice?: number) => {
+  const buyCar = (id: string, negotiatedPrice?: number, pose?: WorldParkingPose) => {
     setSave((current) => {
       const result = purchaseMarketVehicle(current, id, negotiatedPrice);
       setNotice(result.message);
-      return result.save;
+      return result.success && pose
+        ? { ...result.save, worldParking: { ...result.save.worldParking, [id]: pose } }
+        : result.save;
     });
   };
 
@@ -670,6 +673,21 @@ function App() {
         <GameWorld
           vehicle={vehicle}
           marketCars={save.marketCars}
+          ownedCars={save.ownedCars}
+          listings={save.listings}
+          worldParking={save.worldParking ?? {}}
+          onPark={(id, pose) => setSave((current) => current.ownedCars.some((car) => car.id === id)
+            ? { ...current, worldParking: { ...current.worldParking, [id]: pose } } : current)}
+          onSelect={selectVehicle}
+          onList={sellCar}
+          onCancelListing={cancelListing}
+          buyerOffers={Object.fromEntries(Object.keys(save.listings).map((id) => [id, buyerOffer(save, id)]))}
+          onAcceptBuyer={(id, offer) => setSave((current) => {
+            const next = acceptWorldBuyer(current, id, offer);
+            setNotice(next === current ? 'Teklif artık geçerli değil.' : 'Araç satıldı. %4 komisyon düşülerek bakiye güncellendi.');
+            return next;
+          })}
+          onNegotiate={negotiateCar}
           onBuy={buyCar}
           onOpenMarket={() => navigate('market')}
           active={screen === 'drive' && !paused}

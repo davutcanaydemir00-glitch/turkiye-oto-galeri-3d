@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCityArchitectureLod } from './cityArchitectureLod';
+import { createCityTreeLod } from './cityTreeLod';
+import { sidewalkSites, CITY_SIDEWALK_Y } from './cityLayout';
+import { isProtectedCityPlot } from './istanbulDistrict';
+import { visibleMeshBounds } from './worldCollisions';
 import {
   getOwnedGameAssetUrl,
   loadCachedAsset,
@@ -50,13 +54,13 @@ const placements: CityPlacement[] = [
   { id: 'city-villa', x: 270, z: 270, rotation: -Math.PI / 2, scale: 0.9 },
   { id: 'city-villa', x: -270, z: -210, rotation: 0, scale: 0.9 },
   { id: 'city-villa', x: 270, z: -270, rotation: Math.PI, scale: 0.9 },
-  { id: 'city-retail', x: 140, z: 35, rotation: 0, scale: 0.72 },
+  { id: 'city-retail', x: 150, z: 30, rotation: 0, scale: 0.72 },
   { id: 'city-retail', x: -210, z: 90, rotation: 0, scale: 0.62 },
-  { id: 'city-tower', x: 160, z: -160, rotation: 0, scale: 0.82 },
+  { id: 'city-tower', x: 150, z: -150, rotation: 0, scale: 0.82 },
   { id: 'city-tower', x: -90, z: -210, rotation: Math.PI / 2, scale: 0.78 },
   { id: 'city-tower', x: 100, z: -90, rotation: Math.PI / 2, scale: 0.74 },
   { id: 'city-tower', x: -390, z: -90, rotation: 0, scale: 0.85 },
-  { id: 'city-tower', x: 400, z: -320, rotation: Math.PI / 2, scale: 0.82 },
+  { id: 'city-tower', x: 390, z: -330, rotation: Math.PI / 2, scale: 0.82 },
 ];
 export const CITY_AUTHORED_BUILDING_SITES = placements.map(({ id, x, z }) => ({
   id,
@@ -65,27 +69,13 @@ export const CITY_AUTHORED_BUILDING_SITES = placements.map(({ id, x, z }) => ({
   clearance: id === 'city-tower' ? 34 : id === 'city-villa' ? 25 : 22,
 }));
 
-function treePoints() {
-  const points: TreePoint[] = [];
-  const roads = Array.from({ length: 17 }, (_, index) => -480 + index * 60);
-  const along = Array.from({ length: 16 }, (_, index) => -450 + index * 60);
-  roads.forEach((road, roadIndex) => {
-    along.forEach((z, segmentIndex) => {
-      for (const side of [-1, 1]) {
-        const offset = ((roadIndex * 7 + segmentIndex * 3 + Number(side > 0)) % 5) * 0.08;
-        points.push({
-          x: road + side * (6.35 + offset),
-          z: z - side * 7.5,
-          rotation: (roadIndex * 1.71 + segmentIndex * 0.83 + side) % (Math.PI * 2),
-          scale: 0.91 + ((roadIndex * 5 + segmentIndex * 2 + Number(side > 0)) % 5) * 0.045,
-        });
-      }
-    });
-  });
-  return points;
-}
-
-const CITY_TREE_POINTS = treePoints();
+export const CITY_TREE_POINTS = sidewalkSites('tree').filter((point) =>
+  point.x < 488 &&
+  !isProtectedCityPlot(point.x, point.z, 6, 6) &&
+  !CITY_AUTHORED_BUILDING_SITES.some((site) =>
+    Math.abs(point.x - site.x) < site.clearance + 4 && Math.abs(point.z - site.z) < site.clearance + 4,
+  ),
+);
 const MODEL_LOAD_RADIUS: Record<CityAssetQuality, number> = { low: 55, medium: 78, high: 165 };
 const MODEL_UNLOAD_RADIUS: Record<CityAssetQuality, number> = { low: 72, medium: 98, high: 195 };
 const DISTANT_ARCHITECTURE_LOAD_RADIUS: Record<CityAssetQuality, Record<'city-retail' | 'city-tower', number>> = {
@@ -122,7 +112,7 @@ function sliceGeometry(source: THREE.BufferGeometry, start: number, count: numbe
 function mergeByMaterial(root: THREE.Group) {
   const partsByMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const sourceGeometry = new Set<THREE.BufferGeometry>();
-  root.traverse((object) => {
+  root.traverseVisible((object) => {
     if (!(object instanceof THREE.Mesh) || !object.visible) return;
     object.updateWorldMatrix(true, false);
     const nonIndexed = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
@@ -158,10 +148,10 @@ function mergeByMaterial(root: THREE.Group) {
 
 function normalizeRoot(root: THREE.Group, targetHeight?: number): CityTemplate {
   root.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(root);
+  const bounds = visibleMeshBounds(root);
   if (bounds.isEmpty()) throw new Error('Şehir GLB dosyasında görünür model bulunamadı.');
   const size = bounds.getSize(new THREE.Vector3());
-  const factor = targetHeight ? targetHeight / Math.max(size.y, 0.001) : 1;
+  const factor = targetHeight ? Math.min(targetHeight / Math.max(size.y, 0.001), 5.2 / Math.max(size.x, size.z, .001)) : 1;
   root.scale.multiplyScalar(factor);
   root.position.set(
     root.position.x - (bounds.min.x + bounds.max.x) * 0.5 * factor,
@@ -169,7 +159,7 @@ function normalizeRoot(root: THREE.Group, targetHeight?: number): CityTemplate {
     root.position.z - (bounds.min.z + bounds.max.z) * 0.5 * factor,
   );
   root.updateMatrixWorld(true);
-  const normalizedBounds = new THREE.Box3().setFromObject(root);
+  const normalizedBounds = visibleMeshBounds(root);
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     object.castShadow = true;
@@ -256,7 +246,7 @@ function instantiateBatches(
   return instances;
 }
 
-function makeTransform(x: number, z: number, rotation: number, scale: number, y = 0) {
+function makeTransform(x: number, z: number, rotation: number, scale: number, y = -.05) {
   const position = new THREE.Vector3(x, y, z);
   const orientation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotation);
   return new THREE.Matrix4().compose(position, orientation, new THREE.Vector3(scale, scale, scale));
@@ -266,6 +256,7 @@ function createTreeInstances(
   scene: THREE.Scene,
   template: CityTemplate,
   quality: CityAssetQuality,
+  onSelection: (selected: ReadonlySet<TreePoint>) => void,
 ) {
   const instances = instantiateBatches(scene, template, TREE_BUDGET[quality], quality, 'city-olive-instanced');
   let lastFocus = new THREE.Vector3(Infinity, Infinity, Infinity);
@@ -279,11 +270,12 @@ function createTreeInstances(
       .slice(0, TREE_BUDGET[quality]);
     instances.forEach((mesh) => {
       selected.forEach(({ point }, index) => {
-        mesh.setMatrixAt(index, makeTransform(point.x, point.z, point.rotation, point.scale, 0.04));
+        mesh.setMatrixAt(index, makeTransform(point.x, point.z, point.rotation, point.scale, CITY_SIDEWALK_Y));
       });
       mesh.count = selected.length;
       mesh.instanceMatrix.needsUpdate = true;
     });
+    onSelection(new Set(selected.map(({ point }) => point)));
   };
   focus(new THREE.Vector3());
   return focus;
@@ -301,7 +293,8 @@ export function createCityAssetController(
   const pending = new Map<CityAssetId, Promise<CityTemplate>>();
   const failed = new Set<CityAssetId>();
   const active = new Map<CityPlacement, THREE.Box3>();
-  const architectureLod = createCityArchitectureLod(scene, placements, quality);
+  const architectureLod = createCityArchitectureLod(scene, placements, quality, obstacles);
+  const treeLod = createCityTreeLod(scene, obstacles, CITY_TREE_POINTS);
   const assetAbort = new AbortController();
   const focusPosition = new THREE.Vector3();
   let disposed = false;
@@ -341,7 +334,7 @@ export function createCityAssetController(
 
   const activateTemplate = (id: CityAssetId, template: CityTemplate) => {
     if (id === 'city-olive') {
-      treeFocus = createTreeInstances(scene, template, quality);
+      treeFocus = createTreeInstances(scene, template, quality, treeLod.sync);
       treeFocus(focusPosition);
       return;
     }
@@ -453,6 +446,7 @@ export function createCityAssetController(
     });
     active.clear();
     architectureLod.dispose();
+    treeLod.dispose();
     templates.forEach((template) => {
       template.instances.forEach((mesh) => scene.remove(mesh));
       disposeTemplate(template);

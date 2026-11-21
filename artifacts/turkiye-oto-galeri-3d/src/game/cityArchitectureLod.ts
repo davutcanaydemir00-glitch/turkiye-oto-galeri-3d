@@ -15,6 +15,7 @@ export function createCityArchitectureLod(
   scene: THREE.Scene,
   sites: readonly Site[],
   quality: 'low' | 'medium' | 'high',
+  obstacles?: THREE.Box3[],
 ) {
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#c8c7bd', roughness: 0.82 });
@@ -36,12 +37,20 @@ export function createCityArchitectureLod(
   const q = new THREE.Quaternion();
   const yAxis = new THREE.Vector3(0, 1, 0);
   const columns = quality === 'low' ? 2 : quality === 'medium' ? 3 : 4;
+  const proxyColliders = new Map<Site, THREE.Box3>();
+  const removeProxyCollider = (site: Site) => {
+    const collider = proxyColliders.get(site);
+    if (!collider) return;
+    const index = obstacles?.indexOf(collider) ?? -1;
+    if (index >= 0) obstacles!.splice(index, 1);
+    proxyColliders.delete(site);
+  };
 
   function sync(detailed: ReadonlySet<Site>) {
     let buildingCount = 0;
     let windowCount = 0;
     sites.forEach((site) => {
-      if (detailed.has(site)) return;
+      if (detailed.has(site)) { removeProxyCollider(site); return; }
       const [width, height, depth] = dimensions[site.id];
       const bounds = learnedBounds.get(site.id) ?? new THREE.Box3(
         new THREE.Vector3(-width / 2, 0, -depth / 2),
@@ -50,10 +59,19 @@ export function createCityArchitectureLod(
       const size = bounds.getSize(new THREE.Vector3());
       const center = bounds.getCenter(new THREE.Vector3());
       transform.compose(
-        new THREE.Vector3(site.x, 0, site.z),
+        new THREE.Vector3(site.x, -.05, site.z),
         q.setFromAxisAngle(yAxis, site.rotation),
         new THREE.Vector3().setScalar(site.scale),
       );
+      if (obstacles) {
+        let collider = proxyColliders.get(site);
+        if (!collider) {
+          collider = new THREE.Box3();
+          proxyColliders.set(site, collider);
+          obstacles.push(collider);
+        }
+        collider.copy(bounds).applyMatrix4(transform).expandByScalar(.12);
+      }
       const matrix = (x: number, y: number, z: number, sx: number, sy: number, sz: number) =>
         transform.clone().multiply(local.compose(
           new THREE.Vector3(x, y, z),
@@ -90,6 +108,7 @@ export function createCityArchitectureLod(
     sync,
     setBounds(id: BuildingId, bounds: THREE.Box3) { learnedBounds.set(id, bounds.clone()); },
     dispose() {
+      sites.forEach(removeProxyCollider);
       meshes.forEach((mesh) => { scene.remove(mesh); mesh.dispose(); });
       geometry.dispose();
       bodyMaterial.dispose();

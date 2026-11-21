@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundVehicleOnWheels } from './worldCollisions';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEFAULT_VISUAL_PROFILE } from './types';
@@ -504,16 +505,18 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
     wheel.fixed.push(...fixed);
   });
   let minimumY = Infinity;
-  body.forEach((part) => {
-    part.geometry.computeBoundingBox();
-    if (part.geometry.boundingBox) minimumY = Math.min(minimumY, part.geometry.boundingBox.min.y);
-  });
   wheels.forEach((wheel) => {
     [...wheel.spin, ...wheel.fixed].forEach((part) => {
       part.geometry.computeBoundingBox();
       if (part.geometry.boundingBox) minimumY = Math.min(minimumY, part.geometry.boundingBox.min.y + wheel.position.y);
     });
   });
+  if (!Number.isFinite(minimumY)) {
+    body.forEach((part) => {
+      part.geometry.computeBoundingBox();
+      if (part.geometry.boundingBox) minimumY = Math.min(minimumY, part.geometry.boundingBox.min.y);
+    });
+  }
   let groundCorrection = 0;
   if (Number.isFinite(minimumY)) {
     groundCorrection = -minimumY;
@@ -792,6 +795,7 @@ export function createFleetVehicle(
       cabinProfile: template.cabinProfile,
       brakeUpgrade: options.brakeUpgrade ?? 0,
     };
+    groundVehicleOnWheels(vehicle, wheels);
     return vehicle;
   });
 }

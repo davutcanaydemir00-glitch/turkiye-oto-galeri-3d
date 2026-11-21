@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import CityMap from './CityMap';
 import * as THREE from 'three';
+import { CITY_ASPHALT_Y, cityGroundHeight } from './cityLayout';
+import { sweepVehicle, vehicleHitsWorld, vehicleIntersectsObstacle } from './worldCollisions';
+import { createMarketPerson } from './marketPeople';
+import type { WorldParking, WorldParkingPose } from './worldTrading';
+import type { NegotiationResult } from './types';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { TextureLoader } from 'three';
@@ -37,7 +42,6 @@ import {
   findSafeExitPosition,
   snapshotParkedVehiclePose,
   WALKER_MODEL_FORWARD_OFFSET,
-  walkerHeadingAfterTurn,
 } from './journeyRules';
 import { effectiveRenderPixelRatio, MAX_RENDER_PIXELS } from './renderBudget';
 import {
@@ -53,7 +57,17 @@ import {
 type GameWorldProps = {
   vehicle: Vehicle;
   marketCars: Vehicle[];
-  onBuy: (id: string) => void;
+  ownedCars: Vehicle[];
+  listings: Record<string, number>;
+  worldParking: WorldParking;
+  buyerOffers: Record<string, number>;
+  onPark: (id: string, pose: WorldParkingPose) => void;
+  onSelect: (id: string) => void;
+  onList: (id: string, price: number) => void;
+  onCancelListing: (id: string) => void;
+  onAcceptBuyer: (id: string, price: number) => void;
+  onNegotiate: (id: string, price: number) => NegotiationResult;
+  onBuy: (id: string, price?: number, pose?: WorldParkingPose) => void;
   onOpenMarket: () => void;
   active: boolean;
   day: number;
@@ -96,6 +110,9 @@ type ParkedActor = {
   color: string;
   modelRequested: boolean;
   vehicleId?: string;
+  owned?: boolean;
+  asking?: number;
+  person?: ReturnType<typeof createMarketPerson>;
 };
 
 const clamp = (value: number, min: number, max: number) =>
@@ -104,6 +121,16 @@ const clamp = (value: number, min: number, max: number) =>
 export default function GameWorld({
   vehicle,
   marketCars,
+  ownedCars,
+  listings,
+  worldParking,
+  buyerOffers,
+  onPark,
+  onSelect,
+  onList,
+  onCancelListing,
+  onAcceptBuyer,
+  onNegotiate,
   onBuy,
   onOpenMarket,
   active,
@@ -135,6 +162,11 @@ export default function GameWorld({
   const [onFoot, setOnFoot] = useState(false);
   const [vehicleNearby, setVehicleNearby] = useState(false);
   const [nearbyMarketCar, setNearbyMarketCar] = useState<Vehicle | null>(null);
+  const [nearbyOwnedCar, setNearbyOwnedCar] = useState<Vehicle | null>(null);
+  const [atMarketBay, setAtMarketBay] = useState(false);
+  const [offerValue, setOfferValue] = useState('');
+  const [offerResult, setOfferResult] = useState<NegotiationResult | null>(null);
+  const [askingValue, setAskingValue] = useState('');
   const [journeyNotice, setJourneyNotice] = useState('');
   const [worldPosition, setWorldPosition] = useState({ x: 0, z: 0 });
   const [walkRun, setWalkRun] = useState(false);
@@ -149,6 +181,15 @@ export default function GameWorld({
   const vehicleDynamicsRef = useRef(vehicle);
   const marketCarsRef = useRef(marketCars);
   const buyCallbackRef = useRef(onBuy);
+  const tradingRef = useRef({ ownedCars, listings, worldParking, onPark, onSelect, buyerOffers, onList, onAcceptBuyer });
+  tradingRef.current = { ownedCars, listings, worldParking, onPark, onSelect, buyerOffers, onList, onAcceptBuyer };
+  const nearbyOwnedIdRef = useRef('');
+  const nearbySalePoseRef = useRef<WorldParkingPose | undefined>(undefined);
+  const teleportMarketRef = useRef<() => void>(() => {});
+  const inspectRef = useRef<(id: string, inside: boolean) => void>(() => {});
+  const [inspection, setInspection] = useState(false);
+  const marketSlotsRef = useRef(new Map<string, number>());
+  const sceneVehicleIdRef = useRef(vehicle.id);
   const onFootRef = useRef(false);
   const walkStickRef = useRef({ x: 0, y: 0, run: false });
   const enterExitRef = useRef<() => void>(() => {});
@@ -244,7 +285,7 @@ export default function GameWorld({
     speedCallback.current = onSpeed;
     fuelCallback.current = onFuelUse;
     crashCallback.current = onCrash;
-    activeRef.current = active && !creditsOpen && !cityMapOpen;
+    activeRef.current = active && !creditsOpen && !cityMapOpen && !inspection;
     if (!activeRef.current) {
       stopInputRef.current();
       engineAudioRef.current?.update(vehicleDynamicsRef.current, {
@@ -259,11 +300,13 @@ export default function GameWorld({
     }
     colorRef.current = vehicle.color;
     fuelRef.current = vehicle.fuel;
-  }, [onSpeed, onFuelUse, onCrash, active, creditsOpen, cityMapOpen, vehicle.color, vehicle.fuel]);
+  }, [onSpeed, onFuelUse, onCrash, active, creditsOpen, cityMapOpen, inspection, vehicle.color, vehicle.fuel]);
 
   useEffect(() => {
     syncMarketDisplaysRef.current();
-  }, [marketCars]);
+  }, [marketCars, ownedCars, worldParking, listings]);
+
+  useEffect(() => { setOfferValue(''); setOfferResult(null); }, [nearbyMarketCar?.id]);
 
   const retryFleetModels = () => {
     const retryIds = new Set(fleetProgress.failed);
@@ -429,10 +472,11 @@ export default function GameWorld({
           proceduralLandmarks: false,
           proceduralFacilities: false,
           serviceFixtures: true,
+          streetGrid: false,
         })
       : null;
     const expandedDistrict = activeRegion === 'city'
-      ? createIstanbulDistrict(scene, CITY_AUTHORED_BUILDING_SITES)
+      ? createIstanbulDistrict(scene, CITY_AUTHORED_BUILDING_SITES, cityData?.asphaltMaterial)
       : null;
     const obstacles = regionData?.obstacles ?? cityData!.obstacles;
     expandedDistrict?.obstacles.forEach((obstacle) => obstacles.push(obstacle));
@@ -441,17 +485,22 @@ export default function GameWorld({
     const pavementMaterial = cityData?.pavementMaterial;
     const concreteMaterial = cityData?.concreteMaterial;
     const brickMaterial = cityData?.brickMaterial;
-    const elevationAt = regionData?.elevationAt ?? (() => 0);
+    const elevationAt = regionData?.elevationAt ?? cityGroundHeight;
     const worldBounds = regionData?.bounds ?? ISTANBUL_WORLD_BOUNDS;
     const spawn = regionData?.spawn ?? ISTANBUL_START_POSITION.clone();
-    const resumePose = worldPoseRef.current?.region === activeRegion ? worldPoseRef.current : null;
+    const parkedSpawn = activeRegion === 'city' ? tradingRef.current.worldParking[vehicle.id] : undefined;
+    const lastPose = worldPoseRef.current?.region === activeRegion ? worldPoseRef.current : null;
+    const resumePose = lastPose && sceneVehicleIdRef.current !== vehicle.id && parkedSpawn
+      ? { ...lastPose, carX: parkedSpawn.x, carZ: parkedSpawn.z, carYaw: parkedSpawn.yaw }
+      : lastPose;
+    sceneVehicleIdRef.current = vehicle.id;
     const cityAssetController = activeRegion === 'city'
       ? createCityAssetController(scene, obstacles, quality, (id, error) => {
           console.error(`Şehir modeli yüklenemedi (${id}).`, error);
           setSceneAssetWarning(true);
         }, setSceneAssetsLoading)
       : null;
-    const trafficSignals = activeRegion === 'city' ? addCityTrafficSignals(scene) : [];
+    const trafficSignals = activeRegion === 'city' ? addCityTrafficSignals(scene, obstacles) : [];
     if (preferences.weather === 'rain') {
       asphaltMaterial.roughness = Math.min(asphaltMaterial.roughness, 0.38);
       asphaltMaterial.metalness = Math.max(asphaltMaterial.metalness, 0.12);
@@ -487,12 +536,12 @@ export default function GameWorld({
     player.userData.paintMaterials = proceduralPlayer.userData.paintMaterials;
     player.userData.proceduralModel = proceduralPlayer;
     player.position.set(
-      resumePose ? clamp(resumePose.carX, -worldBounds + 2, worldBounds - 2) : spawn.x,
+      resumePose ? clamp(resumePose.carX, -worldBounds + 2, worldBounds - 2) : parkedSpawn?.x ?? spawn.x,
       spawn.y,
-      resumePose ? clamp(resumePose.carZ, -worldBounds + 2, worldBounds - 2) : spawn.z,
+      resumePose ? clamp(resumePose.carZ, -worldBounds + 2, worldBounds - 2) : parkedSpawn?.z ?? spawn.z,
     );
     player.position.y = elevationAt(player.position.x, player.position.z);
-    player.rotation.y = resumePose?.carYaw ?? (isCityEnvironment ? ISTANBUL_START_YAW : 0);
+    player.rotation.y = resumePose?.carYaw ?? parkedSpawn?.yaw ?? (isCityEnvironment ? ISTANBUL_START_YAW : 0);
     if (resumePose) cameraModeRef.current = resumePose.camera;
     scene.add(player);
     let followCameraOffset = new THREE.Vector3(0.62, 2.45, 5.75);
@@ -514,12 +563,13 @@ export default function GameWorld({
     const reportedFleetErrors = new Set<FleetAssetId>();
     let playerModelReady = false;
     const installFleetModel = (container: THREE.Group, instance: THREE.Group, isPlayer: boolean) => {
-      if (!active || contextLost) {
+      if (!active || contextLost || container.userData.retired) {
         disposeFleetVehicle(instance);
         return;
       }
       const bounds = new THREE.Box3().setFromObject(instance);
       const size = bounds.getSize(new THREE.Vector3());
+      container.userData.localCollider = bounds.clone();
       if (isPlayer) playerLocalCollider.copy(bounds).expandByScalar(0.08);
       const placeholder = container.children.find((child) => child.userData.proceduralPlaceholder) as THREE.Group | undefined;
       container.add(instance);
@@ -825,7 +875,7 @@ export default function GameWorld({
     ] : [];
     for (const s of showroom) {
       const display = makeVehicleContainer(s.cat, s.color, 1);
-      display.position.set(s.x, 0, s.z);
+      display.position.set(s.x, elevationAt(s.x, s.z), s.z);
       display.rotation.y = Math.PI + (s.x < -15 ? 0.35 : -0.3);
       scene.add(display);
       display.updateMatrixWorld(true);
@@ -835,16 +885,48 @@ export default function GameWorld({
       scheduleFleetModel(display, s.cat, s.color, {}, false, s.profile);
     }
     const marketActors: ParkedActor[] = [];
+    let activeBuyer: ReturnType<typeof createMarketPerson> | undefined;
     const marketBays = expandedDistrict?.marketBays ?? [];
     let velocity = 0;
     let steering = 0;
     const syncMarketDisplays = () => {
-      marketBays.forEach((bay, index) => {
-        const listing = marketCarsRef.current[index];
-        const previousActor = marketActors[index];
-        if (previousActor?.vehicleId === listing?.id) return;
-        if (previousActor) {
-          const old = previousActor.car;
+      if (!marketBays.length) return;
+      const { ownedCars: owned, worldParking: parking, listings: currentListings } = tradingRef.current;
+      activeBuyer?.dispose();
+      activeBuyer = currentListings[vehicle.id] ? createMarketPerson(vehicleDynamicsRef.current, 9, true, currentListings[vehicle.id]) : undefined;
+      if (activeBuyer) {
+        activeBuyer.group.position.copy(player.position).add(new THREE.Vector3(-3.1, 0, 7));
+        scene.add(activeBuyer.group);
+      }
+      const occupied = new Set<number>();
+      owned.forEach((car) => {
+        const pose = parking[car.id];
+        if (pose) marketBays.forEach((bay, i) => { if (Math.hypot(pose.x - bay.position.x, pose.z - bay.position.z) < 6) occupied.add(i); });
+      });
+      const slots = marketSlotsRef.current;
+      for (const [id, slot] of slots) {
+        if (!marketCarsRef.current.some((car) => car.id === id) || occupied.has(slot)) slots.delete(id);
+      }
+      for (const car of marketCarsRef.current) {
+        if (slots.has(car.id)) continue;
+        const free = marketBays.findIndex((_, i) => i < 8 && !occupied.has(i) && ![...slots.values()].includes(i));
+        if (free < 0) break;
+        slots.set(car.id, free);
+      }
+      const desired: { listing: Vehicle; pose: WorldParkingPose; owned: boolean }[] = [];
+      marketCarsRef.current.forEach((listing) => {
+        const slot = slots.get(listing.id);
+        if (slot === undefined) return;
+        const bay = marketBays[slot];
+        desired.push({ listing, pose: { x: bay.position.x, z: bay.position.z, yaw: bay.rotation }, owned: false });
+      });
+      owned.forEach((listing, i) => {
+        if (listing.id === vehicle.id) return;
+        desired.push({ listing, pose: parking[listing.id] ?? { x: -25 - (i % 3) * 4, z: -17 - Math.floor(i / 3) * 7, yaw: 0 }, owned: true });
+      });
+      const removeActor = (actor: ParkedActor) => {
+          const old = actor.car;
+          old.userData.retired = true;
           const collider = parkedColliderMap.get(old);
           if (collider) {
             const obstacleIndex = obstacles.indexOf(collider);
@@ -856,27 +938,47 @@ export default function GameWorld({
             disposeFleetVehicle(child as THREE.Group);
             old.remove(child);
           });
+          actor.person?.dispose();
           scene.remove(old);
-          marketActors[index] = undefined as unknown as ParkedActor;
+      };
+      for (let i = marketActors.length - 1; i >= 0; i--) {
+        const actor = marketActors[i];
+        const target = desired.find((item) => item.listing.id === actor.vehicleId);
+        if (!target || target.owned !== actor.owned || target.pose.x !== actor.car.position.x ||
+          target.pose.z !== actor.car.position.z || actor.asking !== currentListings[actor.vehicleId!]) {
+          removeActor(actor);
+          marketActors.splice(i, 1);
         }
-        if (!listing) return;
-        const display = makeVehicleContainer(listing.category, listing.color, 0.86);
-        display.position.copy(bay.position);
-        display.rotation.y = bay.rotation;
+      }
+      desired.forEach(({ listing, pose, owned: isOwned }, index) => {
+        if (marketActors.some((actor) => actor.vehicleId === listing.id)) return;
+        const display = makeVehicleContainer(listing.category, listing.color, 1);
+        display.position.set(pose.x, elevationAt(pose.x, pose.z), pose.z);
+        display.rotation.y = pose.yaw;
         display.updateMatrixWorld(true);
         const collider = new THREE.Box3().setFromObject(display).expandByScalar(0.15);
         parkedColliderMap.set(display, collider);
         obstacles.push(collider);
         scene.add(display);
-        marketActors[index] = {
+        const asking = currentListings[listing.id];
+        const person = !isOwned || asking ? createMarketPerson(listing, index, isOwned, asking) : undefined;
+        if (person) {
+          person.group.position.copy(display.position).add(new THREE.Vector3(-3.1, 0, asking ? 7 : .5));
+          scene.add(person.group);
+        }
+        const actor: ParkedActor = {
           car: display,
           category: listing.category,
           color: listing.color,
           modelRequested: false,
           vehicleId: listing.id,
+          owned: isOwned,
+          asking,
+          person,
         };
+        marketActors.push(actor);
         if (display.position.distanceToSquared(player.position) <= qualityConfig.parkedCullRadius ** 2) {
-          marketActors[index].modelRequested = true;
+          actor.modelRequested = true;
           scheduleFleetModel(display, listing.category, listing.color, {}, false, listing.visualProfile);
         }
       });
@@ -893,13 +995,13 @@ export default function GameWorld({
       const parked = makeVehicleContainer(parkedCats[i], color, 0.84);
       if (activeRegion === 'city') {
         const vertical = i % 2 === 0;
-        const road = [-30, 30, 0][i % 3];
-        const along = -52 + i * 21;
+        const road = [-60, 60, 0][i % 3];
+        const along = -150 + i * 60;
         if (vertical) {
-          parked.position.set(road + 4.2, 0, along);
+          parked.position.set(road + 4.45, CITY_ASPHALT_Y, along);
           parked.rotation.y = 0;
         } else {
-          parked.position.set(along, 0, road - 4.2);
+          parked.position.set(along, CITY_ASPHALT_Y, road - 4.45);
           parked.rotation.y = Math.PI / 2;
         }
       } else {
@@ -961,7 +1063,7 @@ export default function GameWorld({
       });
     }
     const pedestrians: Array<{ group: THREE.Group; base: number; speed: number; phase: number }> = [];
-    const pedZ = [6.3, -6.3, 23.7, 36.3, -23.7, -36.3];
+    const pedZ = [6.7, -6.7, 66.7, 53.3, -53.3, -66.7];
     const pedestrianCount = activeRegion === 'city'
       ? Math.min(qualityConfig.pedestrianCap, Math.round(12 * qualityConfig.npc))
       : 0;
@@ -981,6 +1083,22 @@ export default function GameWorld({
     let walkerLoad: Promise<void> | null = null;
     let exitPending = false;
     let walkerHeading = player.rotation.y;
+    let footOrbit = player.rotation.y;
+    let inspectionTarget: { car: THREE.Group; inside: boolean } | null = null;
+    inspectRef.current = (id, inside) => {
+      if (!id) { finishInspection(); return; }
+      const actor = marketActors.find((item) => item.vehicleId === id);
+      if (!actor) return;
+      inspectionTarget = { car: actor.car, inside };
+      activeRef.current = false;
+      stopInputRef.current();
+      setInspection(true);
+    };
+    const finishInspection = () => {
+      inspectionTarget = null;
+      activeRef.current = true;
+      setInspection(false);
+    };
     let savedCameraMode: 'follow' | 'exterior' | 'cockpit' = cameraModeRef.current;
     let lastFootUiAt = 0;
     let knownNearbyCar = false;
@@ -1115,7 +1233,20 @@ export default function GameWorld({
     const togglePlayerMode = () => {
       if (!activeRef.current || contextLost || exitPending) return;
       if (onFootRef.current) {
-        if (!walker || !canEnterVehicle(walker.position.distanceTo(player.position), velocity)) return;
+        const targetId = nearbyOwnedIdRef.current || vehicle.id;
+        const target = targetId === vehicle.id ? player : marketActors.find((actor) => actor.owned && actor.vehicleId === targetId)?.car;
+        if (!walker || !target || !canEnterVehicle(walker.position.distanceTo(target.position), velocity)) return;
+        if (tradingRef.current.listings[targetId]) {
+          showJourneyNotice('Bu araç satışta. Binmek için önce ilanını geri çek.');
+          return;
+        }
+        if (targetId !== vehicle.id) {
+          worldPoseRef.current = { region: activeRegion, carX: target.position.x, carZ: target.position.z,
+            carYaw: target.rotation.y, onFoot: false, footX: walker.position.x, footZ: walker.position.z,
+            footYaw: walkerHeading, camera: savedCameraMode };
+          tradingRef.current.onSelect(targetId);
+          return;
+        }
         const parkedPose = snapshotParkedVehiclePose(player.position, player.rotation.y);
         walker.visible = false;
         player.visible = true;
@@ -1184,8 +1315,13 @@ export default function GameWorld({
           return;
         }
         walker.position.copy(safePosition);
+        walker.position.y = elevationAt(safePosition.x, safePosition.z);
         walker.rotation.y = player.rotation.y;
         walkerHeading = player.rotation.y;
+        footOrbit = walkerHeading;
+        if (activeRegion === 'city') tradingRef.current.onPark(vehicle.id, {
+          x: player.position.x, z: player.position.z, yaw: player.rotation.y,
+        });
         walker.visible = true;
         savedCameraMode = currentCamera;
         currentCamera = 'follow';
@@ -1213,6 +1349,27 @@ export default function GameWorld({
       }).catch(() => { exitPending = false; });
     };
     enterExitRef.current = togglePlayerMode;
+    teleportMarketRef.current = () => {
+      if (activeRegion !== 'city') { showJourneyNotice('Pazara gitmek için önce İstanbul bölgesine geç.'); return; }
+      if (Math.abs(velocity) > .35) { showJourneyNotice('Pazara geçmek için önce aracı durdur.'); return; }
+      if (inspectionTarget) finishInspection();
+      // The ninth bay stays available for the player's car; do not overwrite an occupied bay.
+      const freeBay = [...marketBays].reverse().find((bay) =>
+        !marketActors.some((actor) => actor.car.position.distanceTo(bay.position) < 6));
+      if (!freeBay) { showJourneyNotice('Pazarda boş park yeri yok.'); return; }
+      player.position.copy(freeBay.position);
+      player.position.y = elevationAt(player.position.x, player.position.z);
+      player.rotation.y = freeBay.rotation;
+      velocity = 0; steering = 0;
+      tradingRef.current.onPark(vehicle.id, { x: player.position.x, z: player.position.z, yaw: player.rotation.y });
+      if (walker && onFootRef.current) {
+        walker.position.copy(player.position).add(new THREE.Vector3(-2.3, 0, 0));
+        walkerHeading = footOrbit = player.rotation.y;
+      }
+      camera.position.copy(player.position).add(new THREE.Vector3(1, 3.2, 6.5));
+      setAtMarketBay(true);
+      showJourneyNotice('Açık oto pazarındasın. F ile inip satıcılarla görüşebilirsin.');
+    };
     characterRetryRef.current = () => {
       walkerLoad = null;
       setCharacterStatus('idle');
@@ -1273,10 +1430,12 @@ export default function GameWorld({
         event.preventDefault();
       }
       if (contextLost) return;
+      if ((event.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.key === 'Escape' && inspectionTarget) { finishInspection(); return; }
       if (!activeRef.current || document.hidden) return;
       const key = event.key.toLowerCase();
       if (key === 'h' && !event.repeat) hornRef.current();
-      if (key === 'e' && !event.repeat) {
+      if ((key === 'e' || key === 'f') && !event.repeat) {
         togglePlayerMode();
         return;
       }
@@ -1303,14 +1462,16 @@ export default function GameWorld({
     let dragPointer: number | null = null;
     let previousPointerX = 0;
     const pointerDown = (event: PointerEvent) => {
-      if (currentCamera !== 'exterior') return;
+      if (currentCamera !== 'exterior' && !onFootRef.current && !inspectionTarget) return;
       dragPointer = event.pointerId;
       previousPointerX = event.clientX;
       renderer.domElement.setPointerCapture(event.pointerId);
     };
     const pointerMove = (event: PointerEvent) => {
-      if (dragPointer !== event.pointerId || currentCamera !== 'exterior') return;
-      exteriorOrbit -= (event.clientX - previousPointerX) * 0.008;
+      if (dragPointer !== event.pointerId) return;
+      const delta = (event.clientX - previousPointerX) * .008;
+      if (onFootRef.current) footOrbit -= delta;
+      else exteriorOrbit -= delta;
       previousPointerX = event.clientX;
     };
     const pointerUp = (event: PointerEvent) => {
@@ -1430,19 +1591,33 @@ export default function GameWorld({
               ISTANBUL_ROAD_SPACING,
             )
           : advanceTrafficClock(t.elapsedMs, dt, 8, playerBlocking);
-        t.elapsedMs = motion.elapsedMs;
-        t.stoppedAt = motion.stoppedAt;
         const position = activeRegion === 'city'
-          ? trafficPositionAt(t.elapsedMs, t.phase, t.dir, t.lane, ISTANBUL_TRAFFIC_HALF_SPAN)
+          ? trafficPositionAt(motion.elapsedMs, t.phase, t.dir, t.lane, ISTANBUL_TRAFFIC_HALF_SPAN)
           : {
-              x: getRoadCenter(activeRegion, wrapTrafficZ(t.startZ, t.elapsedMs, t.dir, 8)) + t.lane,
-              z: wrapTrafficZ(t.startZ, t.elapsedMs, t.dir, 8),
+              x: getRoadCenter(activeRegion, wrapTrafficZ(t.startZ, motion.elapsedMs, t.dir, 8)) + t.lane,
+              z: wrapTrafficZ(t.startZ, motion.elapsedMs, t.dir, 8),
             };
-        t.car.position.set(
+        const trafficCandidate = new THREE.Vector3(
           position.x,
-          activeRegion === 'city' ? 0 : elevationAt(position.x, position.z),
+          elevationAt(position.x, position.z),
           position.z,
         );
+        const trafficYaw = activeRegion === 'city'
+          ? (t.dir > 0 ? -Math.PI / 2 : Math.PI / 2)
+          : (t.dir > 0 ? Math.PI : 0);
+        const trafficBounds = (t.car.userData.localCollider as THREE.Box3 | undefined) ??
+          new THREE.Box3(new THREE.Vector3(-.95, 0, -2.1), new THREE.Vector3(.95, 1.6, 2.1));
+        const trafficBlocked = trafficCars.some((other) => other !== t &&
+          Math.abs(other.car.position.y - trafficCandidate.y) < 2 &&
+          Math.hypot(other.car.position.x - trafficCandidate.x, other.car.position.z - trafficCandidate.z) < 5);
+        if (trafficBlocked || vehicleHitsWorld(trafficCandidate, trafficYaw, trafficBounds, obstacles)) {
+          motion.movedMeters = 0;
+          motion.stopped = true;
+        } else {
+          t.elapsedMs = motion.elapsedMs;
+          t.stoppedAt = motion.stoppedAt;
+          t.car.position.copy(trafficCandidate);
+        }
         t.car.rotation.y = activeRegion === 'city'
           ? (t.dir > 0 ? -Math.PI / 2 : Math.PI / 2)
           : (t.dir > 0 ? Math.PI : 0);
@@ -1470,6 +1645,13 @@ export default function GameWorld({
           scheduleFleetModel(actor.car, actor.category, actor.color, {});
         }
       });
+      for (const actor of marketActors) {
+        const focus = walker && onFootRef.current ? walker.position : player.position;
+        const target = actor.car.position.clone().add(new THREE.Vector3(-3.1, 0, .5));
+        actor.person?.update(dt, target, focus, now / 1000);
+      }
+      activeBuyer?.update(dt, player.position.clone().add(new THREE.Vector3(-3.1, 0, .5)),
+        walker && onFootRef.current ? walker.position : player.position, now / 1000);
       marketActors.forEach((actor) => {
         if (!actor) return;
         const focus = walker && onFootRef.current ? walker.position : player.position;
@@ -1477,7 +1659,7 @@ export default function GameWorld({
         actor.car.visible = distanceSquared <= qualityConfig.parkedCullRadius ** 2;
         if (!actor.modelRequested && actor.car.visible) {
           actor.modelRequested = true;
-          const vehicleData = marketCarsRef.current.find((car) => car.id === actor.vehicleId);
+          const vehicleData = [...marketCarsRef.current, ...tradingRef.current.ownedCars].find((car) => car.id === actor.vehicleId);
           scheduleFleetModel(actor.car, actor.category, actor.color, {}, false, vehicleData?.visualProfile);
         }
       });
@@ -1495,31 +1677,44 @@ export default function GameWorld({
           (keys.has('d') || keys.has('arrowright') || touch.has('right') ? 1 : 0) -
           (keys.has('a') || keys.has('arrowleft') || touch.has('left') ? 1 : 0) +
           stick.x;
-        const running = stick.run;
-        walkerHeading = walkerHeadingAfterTurn(walkerHeading, turnInput, dt, running ? 2.35 : 1.9);
-        walker.rotation.y = walkerHeading;
-        const walkerForward = new THREE.Vector3(0, 0, -1).applyAxisAngle(yAxis, walkerHeading);
+        const running = stick.run || keys.has('shift');
+        const walkerForward = new THREE.Vector3(turnInput, 0, -forwardInput);
+        const moving = walkerForward.lengthSq() > .0025;
+        if (walkerForward.lengthSq() > 1) walkerForward.normalize();
+        walkerForward.applyAxisAngle(yAxis, footOrbit);
+        if (moving) {
+          walkerHeading = Math.atan2(-walkerForward.x, -walkerForward.z);
+          walker.rotation.y = walkerHeading;
+        }
         const walkingSpeed = running ? 4.15 : 2.15;
-        const candidate = walker.position.clone().addScaledVector(walkerForward, forwardInput * walkingSpeed * dt);
+        const candidate = walker.position.clone().addScaledVector(walkerForward, walkingSpeed * dt);
         candidate.y = elevationAt(candidate.x, candidate.z);
         const clearOfTraffic = trafficCars.every(({ car }) => car.position.distanceTo(candidate) > 1.8);
-        if (Math.abs(forwardInput) > 0.001 && clearOfTraffic &&
+        if (moving && clearOfTraffic &&
           canWalkTo(candidate, worldBounds, obstacles) &&
           canWalkTo(candidate.clone().applyMatrix4(parkedHeroInverse), Infinity, parkedHeroObstacles)) {
           walker.position.copy(candidate);
         }
         walkerMixer?.update(dt);
-        setWalkerAnimation(Math.abs(forwardInput) > 0.05, running);
+        setWalkerAnimation(moving, running);
         velocity = 0;
         steering = 0;
         if (now - lastFootUiAt > 250) {
-          const closeToCar = canEnterVehicle(walker.position.distanceTo(player.position), velocity);
+          const nearbyOwn = [
+            { id: vehicle.id, car: player },
+            ...marketActors.filter((actor) => actor.owned).map((actor) => ({ id: actor.vehicleId!, car: actor.car })),
+          ].filter((item) => canEnterVehicle(walker!.position.distanceTo(item.car.position), velocity))
+            .sort((a, b) => a.car.position.distanceToSquared(walker!.position) - b.car.position.distanceToSquared(walker!.position))[0];
+          nearbyOwnedIdRef.current = nearbyOwn?.id ?? '';
+          setNearbyOwnedCar(nearbyOwn ? tradingRef.current.ownedCars.find((car) => car.id === nearbyOwn.id) ?? null : null);
+          const closeToCar = !!nearbyOwn;
           if (knownNearbyCar !== closeToCar) {
             knownNearbyCar = closeToCar;
             setVehicleNearby(closeToCar);
           }
           const nearbyActor = marketActors.find((actor) =>
             actor?.vehicleId &&
+            !actor.owned &&
             actor.car.visible &&
             actor.car.position.distanceTo(walker!.position) <= 6.2 &&
             marketCarsRef.current.some((item) => item.id === actor.vehicleId),
@@ -1528,6 +1723,10 @@ export default function GameWorld({
             ? marketCarsRef.current.find((item) => item.id === nearbyActor.vehicleId) ?? null
             : null;
           const nextMarketId = nextMarketCar?.id ?? '';
+          nearbySalePoseRef.current = nearbyActor ? {
+            x: nearbyActor.car.position.x, z: nearbyActor.car.position.z, yaw: nearbyActor.car.rotation.y,
+          } : undefined;
+          setAtMarketBay(marketBays.some((bay) => bay.position.distanceTo(player.position) < 4));
           if (knownMarketCarId !== nextMarketId) {
             knownMarketCarId = nextMarketId;
             setNearbyMarketCar(nextMarketCar);
@@ -1571,6 +1770,7 @@ export default function GameWorld({
         );
         velocity = motion.velocity;
         steering = motion.steering;
+        const previousYaw = player.rotation.y;
         player.rotation.y -= motion.yawRate * dt;
 
         const previous = player.position.clone();
@@ -1583,22 +1783,22 @@ export default function GameWorld({
         player.position.z = clamp(player.position.z, -worldBounds, worldBounds);
         player.position.y = elevationAt(player.position.x, player.position.z);
 
-        const hitBuilding = obstacles.some((obstacle) => {
-          const point = new THREE.Vector3(
-            player.position.x,
-            player.position.y + 0.8,
-            player.position.z,
-          );
-          return obstacle.containsPoint(point);
+        const movedThisFrame = previous.distanceToSquared(player.position) > 0.000001;
+        const collisionStep = sweepVehicle(previous, player.position, player.rotation.y, playerLocalCollider, obstacles);
+        player.position.copy(collisionStep.position);
+        const hitBuilding = collisionStep.collided;
+        const hitTraffic = trafficCars.some(({ car }) => {
+          const local = car.userData.localCollider as THREE.Box3 | undefined;
+          if (!local) return false;
+          car.updateMatrixWorld(true);
+          return vehicleIntersectsObstacle(player.position, player.rotation.y, playerLocalCollider,
+            local.clone().applyMatrix4(car.matrixWorld));
         });
-        const hitTraffic = trafficCars.some(({ car }) =>
-          car.position.distanceTo(player.position) < 2.5,
-        );
         const collided = hitBuilding || hitTraffic;
-        const movedThisFrame = previous.distanceToSquared(player.position) > 0.0004;
         const impactSpeed = Math.abs(velocity);
         if (collided && movedThisFrame) {
           player.position.copy(previous);
+          player.rotation.y = previousYaw;
           velocity *= -0.17;
           if (isImpactEligible(impactSpeed, collisionLatched, now - lastCrashAt)) {
             lastCrashAt = now;
@@ -1787,7 +1987,7 @@ export default function GameWorld({
         );
 
       if (onFootRef.current && walker) {
-        const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(yAxis, walkerHeading);
+        const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(yAxis, footOrbit);
         const footCamera = walker.position.clone().addScaledVector(forward, -4.3);
         footCamera.y += 2.05;
         camera.position.lerp(footCamera, Math.min(dt * 5, 1));
@@ -1811,6 +2011,19 @@ export default function GameWorld({
           Math.min(dt * (3.2 + speedRatio * 1.6), 1),
         );
         camera.position.y = Math.max(camera.position.y, 1.3);
+      }
+      if (inspectionTarget) {
+        const car = inspectionTarget.car;
+        const eye = car.userData.cabinProfile?.eyeAnchor as [number, number, number] | undefined;
+        const anchor = eye ? new THREE.Vector3(...eye) : undefined;
+        const offset = inspectionTarget.inside
+          ? (anchor?.clone() ?? new THREE.Vector3(-.38, 1.12, -.1))
+          : new THREE.Vector3(Math.sin(footOrbit) * 5.5, 2.5, Math.cos(footOrbit) * 5.5);
+        if (inspectionTarget.inside) offset.applyAxisAngle(yAxis, car.rotation.y);
+        camera.position.copy(car.position).add(offset);
+        lookTarget.copy(car.position).add(inspectionTarget.inside
+          ? new THREE.Vector3(0, 1.05, -8).applyAxisAngle(yAxis, car.rotation.y)
+          : new THREE.Vector3(0, 1, 0));
       }
       const targetFov = (currentCamera === 'cockpit' ? 78 : currentCamera === 'exterior' ? 54 : isCityEnvironment ? 53 : 56) + speedRatio * 12;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
@@ -1877,6 +2090,11 @@ export default function GameWorld({
       walkerMixer?.stopAllAction();
       enterExitRef.current = () => {};
       syncMarketDisplaysRef.current = () => {};
+      activeBuyer?.dispose();
+      marketActors.forEach((actor) => actor.person?.dispose());
+      teleportMarketRef.current = () => {};
+      inspectRef.current = () => {};
+      setInspection(false);
       onFootRef.current = false;
       resetWalkStick();
       setOnFoot(false);
@@ -2261,6 +2479,9 @@ export default function GameWorld({
       data-model-status={modelStatus}
       data-fleet-status={fleetProgress.status}
       data-fleet-loaded={fleetProgress.loaded}
+      data-on-foot={onFoot}
+      data-world-x={worldPosition.x.toFixed(2)}
+      data-world-z={worldPosition.z.toFixed(2)}
       data-testid="game-world-renderer"
     >
       <div className="game-world-host" ref={hostRef} />
@@ -2362,9 +2583,10 @@ export default function GameWorld({
                 {cameraMode === 'follow' ? 'TAKİP' : cameraMode === 'exterior' ? 'DIŞ' : 'KOKPİT'}
               </button>
             )}
-            <button type="button" onClick={onOpenMarket} aria-label="Araç ilanlarını aç" data-testid="button-world-market">
+            <button type="button" onClick={() => teleportMarketRef.current()} aria-label="Açık oto pazarına git" data-testid="button-world-market">
               PAZAR
             </button>
+            <button type="button" onClick={onOpenMarket} aria-label="Araç ilanlarını aç">İLANLAR</button>
             <button
               type="button"
               className={onFoot ? 'world-exit-button world-enter-button' : 'world-exit-button'}
@@ -2373,7 +2595,7 @@ export default function GameWorld({
               aria-label={onFoot ? vehicleNearby ? 'Araca geri bin' : 'Araca yaklaş' : 'Araçtan in'}
               data-testid="button-enter-exit-vehicle"
             >
-              {onFoot ? vehicleNearby ? 'ARACA BİN' : 'YAYA' : 'ARAÇTAN İN'}
+              {onFoot ? vehicleNearby ? 'ARACA BİN (F)' : 'YAYA' : 'ARAÇTAN İN'}
             </button>
             <button
               type="button"
@@ -2416,19 +2638,58 @@ export default function GameWorld({
         </div>
       )}
       {onFoot && vehicleNearby && (
-        <div className="nearby-vehicle-hint" role="status">Aracının yanındasın · geri binmek için üstteki düğmeye dokun</div>
+        <div className="nearby-vehicle-hint" role="status">{nearbyOwnedCar?.name} · Araca Bin (F)</div>
       )}
-      {onFoot && nearbyMarketCar && (
-        <section className="market-proximity-card" aria-label="Pazar aracı">
+      {inspection && (
+        <section className="world-inspection-toolbar" aria-label="Araç inceleme">
+          <span>ARAÇ İNCELEME · Dış görünümde fareyi sürükleyerek dön</span>
+          <button onClick={() => inspectRef.current(nearbyMarketCar?.id ?? '', false)}>DIŞ GÖRÜNÜM</button>
+          <button onClick={() => inspectRef.current(nearbyMarketCar?.id ?? '', true)}>KOKPİT</button>
+          <button onClick={() => inspectRef.current('', false)} data-testid="button-close-inspection">İNCELEMEYİ BİTİR</button>
+        </section>
+      )}
+      {onFoot && nearbyMarketCar && !inspection && (
+        <section className="market-proximity-card world-trading-card" aria-label="Pazar aracı">
           <div>
             <span>İSTANBUL OTO PAZARI · {nearbyMarketCar.year}</span>
             <strong>{nearbyMarketCar.name}</strong>
             <small>{nearbyMarketCar.km.toLocaleString('tr-TR')} km · Kondisyon %{nearbyMarketCar.condition}</small>
           </div>
           <b>{new Intl.NumberFormat('tr-TR').format(nearbyMarketCar.price)} ₺</b>
-          <button type="button" onClick={() => buyCallbackRef.current(nearbyMarketCar.id)} data-testid="button-buy-market-car-world">
+          <button type="button" onClick={() => buyCallbackRef.current(nearbyMarketCar.id, undefined, nearbySalePoseRef.current)} data-testid="button-buy-market-car-world">
             SATIN AL
           </button>
+          <button type="button" onClick={() => inspectRef.current(nearbyMarketCar.id, false)} data-testid="button-inspect-market-car">İÇİNİ / DIŞINI İNCELE</button>
+          <label>Teklifin (₺)
+            <input aria-label="Pazarlık teklifi" type="number" min="1" value={offerValue} onChange={(event) => {
+              setOfferValue(event.target.value); setOfferResult(null);
+            }} data-testid="input-world-offer" />
+          </label>
+          <button type="button" onClick={() => setOfferResult(onNegotiate(nearbyMarketCar.id, Number(offerValue)))} data-testid="button-world-negotiate">PAZARLIK YAP</button>
+          {offerResult && <small role="status">{offerResult.message}</small>}
+          {offerResult && offerResult.outcome !== 'rejected' && (
+            <button type="button" onClick={() => buyCallbackRef.current(nearbyMarketCar.id, offerResult.price, nearbySalePoseRef.current)} data-testid="button-world-accept-deal">
+              {new Intl.NumberFormat('tr-TR').format(offerResult.price)} ₺ · ANLAŞMAYI KABUL ET
+            </button>
+          )}
+        </section>
+      )}
+      {onFoot && nearbyOwnedCar && !nearbyMarketCar && !inspection && (
+        <section className="market-proximity-card world-trading-card" aria-label="Kendi aracını sat">
+          <strong>{nearbyOwnedCar.name} · Senin aracın</strong>
+          {listings[nearbyOwnedCar.id] ? (
+            <>
+              <small>İlan: {listings[nearbyOwnedCar.id].toLocaleString('tr-TR')} ₺ · Satışta %4 komisyon uygulanır.</small>
+              <b>Alıcı teklifi: {(buyerOffers[nearbyOwnedCar.id] ?? 0).toLocaleString('tr-TR')} ₺</b>
+              <button onClick={() => onAcceptBuyer(nearbyOwnedCar.id, buyerOffers[nearbyOwnedCar.id])} data-testid="button-accept-world-buyer">TEKLİFİ KABUL ET</button>
+              <button onClick={() => onCancelListing(nearbyOwnedCar.id)}>İLANI GERİ ÇEK</button>
+            </>
+          ) : atMarketBay && nearbyOwnedCar.id === vehicle.id ? (
+            <>
+              <label>Satış fiyatı (₺)<input type="number" aria-label="Satış fiyatı" min="1" value={askingValue} onChange={(event) => setAskingValue(event.target.value)} data-testid="input-world-asking-price" /></label>
+              <button onClick={() => onList(nearbyOwnedCar.id, Number(askingValue))} data-testid="button-list-world-car">BURADA SATIŞA ÇIKAR</button>
+            </>
+          ) : <small>Satış için aracını pazardaki boş bir park çizgisinin içine bırakıp in.</small>}
         </section>
       )}
       <div className="touch-controls" aria-label="Dokunmatik sürüş kontrolleri">

@@ -179,6 +179,7 @@ export type GameSave = {
   ownedCars: Vehicle[];
   marketCars: Vehicle[];
   listings: Record<string, number>;
+  worldParking?: Record<string, { x: number; z: number; yaw: number }>;
   history: SaleRecord[];
   totalProfit: number;
   level: number;
@@ -595,6 +596,15 @@ export function normalizeVehicle(car: Vehicle): Vehicle {
   };
 }
 
+function validateWorldParking(value: unknown, ownedIds: ReadonlySet<string>): NonNullable<GameSave['worldParking']> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([id, pose]) => {
+    const p = pose as { x?: number; z?: number; yaw?: number } | null;
+    return ownedIds.has(id) && p && [p.x, p.z, p.yaw].every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+      Math.abs(p.x!) <= 510 && Math.abs(p.z!) <= 510;
+  }));
+}
+
 export function validateSave(value: unknown): GameSave | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<GameSave>;
@@ -665,6 +675,7 @@ export function validateSave(value: unknown): GameSave | null {
     ownedCars,
     marketCars,
     listings,
+    worldParking: validateWorldParking(candidate.worldParking, ids),
     history: candidate.history.flatMap((item) =>
       item &&
       typeof item === 'object' &&

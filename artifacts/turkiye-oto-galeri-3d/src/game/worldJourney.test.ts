@@ -121,6 +121,7 @@ try {
     proceduralTrees: false,
     proceduralLandmarks: false,
     proceduralFacilities: false,
+    streetGrid: false,
     serviceFixtures: true,
   });
   const district = createIstanbulDistrict(scene, CITY_AUTHORED_BUILDING_SITES);
@@ -161,8 +162,8 @@ try {
   const actualCityObstacles = [
     ...city.obstacles,
     ...district.obstacles,
-    authoredAssetObstacle(new THREE.Box3(new THREE.Vector3(-22.598, 0, -16.388), new THREE.Vector3(22.598, 6.733, 16.388)), 140, 35, 0.72, 0),
-    authoredAssetObstacle(new THREE.Box3(new THREE.Vector3(-16.6, 0, -12.6), new THREE.Vector3(16.6, 86.95, 14.2)), 160, -160, 0.82, 0),
+    authoredAssetObstacle(new THREE.Box3(new THREE.Vector3(-22.598, 0, -16.388), new THREE.Vector3(22.598, 6.733, 16.388)), 150, 30, 0.72, 0),
+    authoredAssetObstacle(new THREE.Box3(new THREE.Vector3(-16.6, 0, -12.6), new THREE.Vector3(16.6, 86.95, 14.2)), 150, -150, 0.82, 0),
     authoredAssetObstacle(new THREE.Box3(new THREE.Vector3(-16.6, 0, -12.6), new THREE.Vector3(16.6, 86.95, 14.2)), -90, -210, 0.78, Math.PI / 2),
     authoredAssetObstacle(new THREE.Box3(new THREE.Vector3(-16.6, 0, -12.6), new THREE.Vector3(16.6, 86.95, 14.2)), 100, -90, 0.74, Math.PI / 2),
   ];
