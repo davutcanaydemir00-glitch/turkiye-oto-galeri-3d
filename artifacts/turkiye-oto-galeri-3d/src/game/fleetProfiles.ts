@@ -43,7 +43,7 @@ const profiles: Record<VehicleVisualProfile, FleetProfile> = {
   'classic-stock': { assetId: 'classic', trimLabel: 'Orijinal klasik', kit: 'stock', wheelScale: 1 },
   'classic-restomod': { assetId: 'classic', trimLabel: 'Restomod · krom ve alçak lip', kit: 'restomod', wheelScale: 1.035 },
   // Both saved IDs stay distinct; the source-approved CC0 shell is shared.
-  'sport-gt': { assetId: 'sport', trimLabel: 'Grand Tour · alçak etek', kit: 'street', wheelScale: 1.01 },
+  'sport-gt': { assetId: 'sport', trimLabel: 'Grand Tour · özgün spor gövde', kit: 'stock', wheelScale: 1.01 },
   'sport-track': { assetId: 'sport', trimLabel: 'Track · splitter ve arka kanat', kit: 'track', wheelScale: 1.035 },
   'hypercar-road': { assetId: 'hypercar', trimLabel: 'Road · parlak gövde', kit: 'street', wheelScale: 1 },
   'hypercar-track': { assetId: 'hypercar', trimLabel: 'Circuit · splitter ve kanat', kit: 'track', wheelScale: 1.025 },
@@ -122,7 +122,8 @@ export function addFleetTrimKit(
   ownedMaterials: Set<THREE.Material>,
 ) {
   const kit = profiles[profile].kit;
-  const width = size.x;
+  const authoredSport = profiles[profile].assetId === 'sport';
+  const width = size.x * (authoredSport ? .84 : 1);
   const length = size.z;
   const height = size.y;
   const dark = new THREE.MeshStandardMaterial({ color: '#202729', roughness: 0.48, metalness: 0.28 });
@@ -147,7 +148,7 @@ export function addFleetTrimKit(
     features++;
   };
   const sportSkirts = () => {
-    box(dark, width * 0.86, 0.045, 0.24, 0, 0.235, -length * 0.49);
+    box(dark, width * 0.86, 0.045, authoredSport ? .14 : .24, 0, authoredSport ? .31 : .235, -length * (authoredSport ? .47 : .49));
     box(dark, 0.085, 0.075, length * 0.38, -width * 0.475, 0.32, 0);
     box(dark, 0.085, 0.075, length * 0.38, width * 0.475, 0.32, 0);
   };
@@ -201,7 +202,7 @@ export function addFleetTrimKit(
       break;
     case 'track': {
       sportSkirts();
-      box(dark, width * 0.88, 0.055, 0.34, 0, 0.22, -length * 0.51);
+      box(dark, width * 0.88, 0.055, authoredSport ? .16 : .34, 0, authoredSport ? .31 : .22, -length * (authoredSport ? .48 : .51));
       box(dark, 0.07, 0.22, 0.08, -width * 0.28, height * 0.68, length * 0.49);
       box(dark, 0.07, 0.22, 0.08, width * 0.28, height * 0.68, length * 0.49);
       box(dark, width * 0.68, 0.065, 0.19, 0, height * 0.82, length * 0.49);

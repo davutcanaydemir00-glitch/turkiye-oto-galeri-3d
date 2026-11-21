@@ -26,6 +26,7 @@ import { resolveGraphicsQuality } from './worldPreferences';
 import type { WorldPreferences } from './worldPreferences';
 import { createSupplementalCabin } from './vehicleCabin';
 import { CITY_AUTHORED_BUILDING_SITES, createCityAssetController } from './cityAssets';
+import { createVehicleContactShadows } from './vehicleContactShadows';
 import { controlsForPointers, releasePointer, resetWorldControls } from './touchControls';
 import type { TouchControl } from './touchControls';
 import {
@@ -437,6 +438,7 @@ export default function GameWorld({
     scene.add(skyDome.group);
     let loadedHdr: THREE.DataTexture | null = null;
     let loadedSkyHdr: THREE.DataTexture | null = null;
+    const vehicleContactShadows = createVehicleContactShadows();
     let active = true;
     let contextLost = false;
     const assetAbort = new AbortController();
@@ -567,6 +569,7 @@ export default function GameWorld({
     let followCameraOffset = new THREE.Vector3(0.62, 2.45, 5.75);
     let cockpitAnchor: THREE.Vector3 | null = null;
     let exteriorOrbit = 0.3;
+    let exteriorRenderedOrbit = exteriorOrbit;
     camera.position.copy(player.position).add(followCameraOffset.clone().applyAxisAngle(yAxis, player.rotation.y));
     camera.lookAt(player.position.clone().add(
       new THREE.Vector3(0, 1.65, -2.2).applyAxisAngle(yAxis, player.rotation.y),
@@ -593,6 +596,10 @@ export default function GameWorld({
       if (isPlayer) playerLocalCollider.copy(bounds).expandByScalar(0.08);
       const placeholder = container.children.find((child) => child.userData.proceduralPlaceholder) as THREE.Group | undefined;
       container.add(instance);
+      vehicleContactShadows.add(container, bounds);
+      instance.traverse(object => {
+        if (object instanceof THREE.Mesh) object.userData.vehicleSunShadowEligible = object.castShadow;
+      });
       if (placeholder) {
         container.remove(placeholder);
         disposeVehicleMaterials(placeholder);
@@ -828,6 +835,18 @@ export default function GameWorld({
       attachSurfaceMaps(pavementMaterial, pavementColorMap, pavementNormalMap, pavementRoughnessMap, 1, 1);
       attachSurfaceMaps(concreteMaterial, concreteColorMap, concreteNormalMap, concreteRoughnessMap, 120, 120);
       attachSurfaceMaps(brickMaterial, brickColorMap, brickNormalMap, brickRoughnessMap, 1, 1);
+      const facadeShells = scene.getObjectByName('istanbul-parcel-building-shells') as THREE.InstancedMesh | undefined;
+      if (facadeShells?.material instanceof THREE.MeshStandardMaterial && concreteColorMap) {
+        // Reuse the downloaded photographic wall surface on the actual city,
+        // not only service fixtures. Independent UV transforms avoid stretching
+        // the ground's 120-repeat texture over every apartment facade.
+        facadeShells.material.map?.dispose();
+        attachSurfaceMaps(
+          facadeShells.material, concreteColorMap.clone(),
+          concreteNormalMap?.clone() ?? null, concreteRoughnessMap?.clone() ?? null,
+          4, 8,
+        );
+      }
       if (regionData?.rockMaterial && rockColorMap) {
         rockColorMap.repeat.set(1, 1);
         loadedSurfaceTextures.push(rockColorMap);
@@ -930,7 +949,7 @@ export default function GameWorld({
       // Show the newly imported bodies in the physical market too, not only
       // at the end of the management catalogue. Existing bay assignments stay
       // stable until a car is purchased or a bay becomes occupied.
-      const showcaseIds = ['m-50', 'm-52', 'm-54', 'm-56', 'm-58'];
+      const showcaseIds = ['m-05', 'm-50', 'm-52', 'm-54', 'm-56', 'm-58'];
       const showcase = showcaseIds.flatMap((id) => marketCarsRef.current.filter((car) => car.id === id));
       const marketDisplayOrder = [...showcase, ...marketCarsRef.current.filter((car) => !showcaseIds.includes(car.id))];
       for (const car of marketDisplayOrder) {
@@ -1234,6 +1253,8 @@ export default function GameWorld({
     const cloneHumanVisual = (template: THREE.Group, variation: number) => {
       const human = SkeletonUtils.clone(template) as THREE.Group;
       human.name = `cc0-sam-crowd-${variation}`;
+      const shirts = ['#466779', '#794b40', '#b4a17c', '#4c6753', '#5f5670', '#8f875e'];
+      const trousers = ['#283b50', '#413f38', '#303b35'];
       human.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
         object.castShadow = quality !== 'low';
@@ -1242,7 +1263,9 @@ export default function GameWorld({
         object.material = sourceMaterials.map((source) => {
           const material = source.clone();
           if (material instanceof THREE.MeshStandardMaterial) {
-            material.color.offsetHSL((variation % 2 ? 1 : -1) * 0.014, 0, (variation % 3 - 1) * 0.016);
+            // Vary clothing, not skin/hair or the shared source material.
+            if (/original top/i.test(material.name)) material.color.set(shirts[variation % shirts.length]);
+            else if (/original bottom/i.test(material.name)) material.color.set(trousers[variation % trousers.length]);
           }
           return material;
         });
@@ -1346,7 +1369,7 @@ export default function GameWorld({
           activeWalkerAction = initialAction ?? null;
           // Clone the already-normalized player visual: preserve its one-time
           // 1.78 m scale and forward offset, never rescale or mutate the source.
-          const detailedCrowdBudget = quality === 'high' ? 4 : quality === 'medium' ? 2 : 1;
+          const detailedCrowdBudget = quality === 'high' ? 6 : quality === 'medium' ? 4 : 2;
           const crowdWalk = gltf.animations.find((clip) => /walk/i.test(clip.name)) ?? gltf.animations[0];
           for (let index = 0; index < detailedCrowdBudget && index < pedestrians.length; index++) {
             const model = cloneHumanVisual(visualRoot, index);
@@ -1355,7 +1378,7 @@ export default function GameWorld({
             action?.play();
             streetHumanPool.push({ model, mixer, action });
           }
-          const marketDetailBudget = quality === 'high' ? 2 : 1;
+          const marketDetailBudget = quality === 'high' ? 9 : quality === 'medium' ? 8 : 4;
           for (let index = 0; index < marketDetailBudget; index++) {
             marketHumanPool.push(cloneHumanVisual(visualRoot, detailedCrowdBudget + index));
           }
@@ -1592,6 +1615,8 @@ export default function GameWorld({
     let nightNow = false;
     let lastSkyUpdate = 0;
     let lastCityAssetFocus = 0;
+    let lastVehicleShadowBudgetAt = -Infinity;
+    const vehicleShadowPosition = new THREE.Vector3();
     const playerForward = new THREE.Vector3(0, 0, -1);
 
     const keyDown = (event: KeyboardEvent) => {
@@ -1822,10 +1847,10 @@ export default function GameWorld({
       });
       for (const actor of marketActors) {
         const target = actor.car.position.clone().add(new THREE.Vector3(-3.1, 0, .5));
-        actor.person?.update(dt, target, crowdFocus(), now / 1000, !inspectionTarget);
+        actor.person?.update(dt, target, crowdFocus(), now / 1000, !inspectionTarget && onFootRef.current);
       }
       activeBuyer?.update(dt, player.position.clone().add(new THREE.Vector3(-3.1, 0, .5)),
-        crowdFocus(), now / 1000, !inspectionTarget);
+        crowdFocus(), now / 1000, !inspectionTarget && onFootRef.current);
       marketActors.forEach((actor) => {
         if (!actor) return;
         const focus = crowdFocus();
@@ -2100,7 +2125,27 @@ export default function GameWorld({
         skyDome.update(daylight, preferences.weather, visualPhase);
         lastSkyUpdate = now;
       }
-      sun.position.copy(player.position).add(new THREE.Vector3(Math.cos(visualPhase) * 52, 12 + daylight * 62, Math.sin(visualPhase) * 44));
+      const lightFocus = crowdFocus();
+      if (now - lastVehicleShadowBudgetAt > 500) {
+        const budget = quality === 'high' ? 6 : quality === 'medium' ? 3 : 1;
+        const nearest = [...fleetInstances]
+          .filter(model => model.parent?.visible)
+          .map(model => ({ model, distance: model.getWorldPosition(vehicleShadowPosition).distanceToSquared(lightFocus) }))
+          .filter(({ distance }) => distance < 35 ** 2)
+          .sort((a, b) => a.distance - b.distance)
+          .slice(0, budget);
+        const casters = new Set(nearest.map(({ model }) => model));
+        fleetInstances.forEach(model => {
+          const enabled = casters.has(model);
+          if (model.userData.sunShadowEnabled === enabled) return;
+          model.userData.sunShadowEnabled = enabled;
+          model.traverse(object => {
+            if (object instanceof THREE.Mesh) object.castShadow = enabled && !!object.userData.vehicleSunShadowEligible;
+          });
+        });
+        lastVehicleShadowBudgetAt = now;
+      }
+      sun.position.copy(lightFocus).add(new THREE.Vector3(Math.cos(visualPhase) * 52, 12 + daylight * 62, Math.sin(visualPhase) * 44));
       const weatherLight = preferences.weather === 'cloudy' ? 0.68 : preferences.weather === 'fog' ? 0.74 : preferences.weather === 'rain' ? 0.82 : 1;
       sun.intensity = (0.34 + daylight * 2.65) * weatherLight;
       sun.color.copy(nightSunColor).lerp(daySunColor, atmosphereDay);
@@ -2108,7 +2153,12 @@ export default function GameWorld({
       hemisphere.groundColor.copy(nightGroundColor).lerp(dayGroundColor, atmosphereDay);
       hemisphere.intensity = 0.68 + daylight * 0.55;
       liveSkyColor.copy(nightSkyColor).lerp(daySkyColor, atmosphereDay);
-      scene.background = liveSkyColor;
+      // The downloaded HDR sky must actually be displayed. Assigning the flat
+      // color every frame previously discarded it even after a successful load.
+      const showPhotographicSky = !!loadedSkyHdr && atmosphereDay > .35;
+      skyDome.group.visible = !showPhotographicSky;
+      scene.background = showPhotographicSky ? loadedSkyHdr : liveSkyColor;
+      scene.backgroundIntensity = showPhotographicSky ? .65 * weatherLight * (.4 + .6 * daylight) : 1;
       liveFogColor.copy(nightFogColor).lerp(dayFogColor, atmosphereDay);
       (scene.fog as THREE.Fog).color.copy(liveFogColor);
       if (scene.environment) scene.environmentIntensity = 0.28 + daylight * 0.34;
@@ -2153,7 +2203,7 @@ export default function GameWorld({
         previousNight = nightNow;
       }
       if (headlightMaterial?.emissive) headlightMaterial.emissiveIntensity = nightNow ? 2.4 : 0.2;
-      sun.target.position.copy(player.position);
+      sun.target.position.copy(lightFocus);
       sun.target.updateMatrixWorld();
       const cockpitLookHeight = cockpitAnchor ? cockpitAnchor.y + 0.06 : 0.9;
       const lookTarget = player.position
@@ -2181,9 +2231,12 @@ export default function GameWorld({
         camera.position.copy(player.position).add(insideOffset);
       } else if (currentCamera === 'exterior') {
         exteriorOrbit += (Number(keys.has('arrowright')) - Number(keys.has('arrowleft'))) * dt * 0.65;
-        const orbital = new THREE.Vector3(Math.sin(exteriorOrbit) * 6, 2.7, Math.cos(exteriorOrbit) * 6)
+        exteriorRenderedOrbit = THREE.MathUtils.damp(exteriorRenderedOrbit, exteriorOrbit, 10, dt);
+        const orbital = new THREE.Vector3(Math.sin(exteriorRenderedOrbit) * 6, 2.7, Math.cos(exteriorRenderedOrbit) * 6)
           .applyAxisAngle(yAxis, player.rotation.y);
-        camera.position.lerp(player.position.clone().add(orbital), Math.min(dt * 4, 1));
+        // Smooth the angle on the orbit, not a chord through the car. A fast
+        // touch drag used to move the camera inside the body and crop the view.
+        camera.position.copy(player.position).add(orbital);
       } else {
         const rotatedOffset = followCameraOffset
           .clone()
@@ -2288,6 +2341,7 @@ export default function GameWorld({
       setNearbyMarketCar(null);
       fleetInstances.forEach((instance) => disposeFleetVehicle(instance));
       fleetInstances.clear();
+      vehicleContactShadows.dispose();
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           if (

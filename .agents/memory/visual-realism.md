@@ -28,3 +28,9 @@ The user repeated their dissatisfaction and specified: “şehir istambul olsun 
 **Why:** A sparse generic town with improved menus still did not meet their intended Istanbul automotive game.
 
 **How to apply:** Treat Istanbul identity, an actually explorable larger road network, a walkable outdoor car market, and real driver exit/walk/re-entry as product requirements. Judge the actual street-level world and those interactions, not only names, minimap artwork, source thumbnails, or static showroom images.
+
+Inspect an asset's actual rendered shape before accepting it. Labels such as “detailed”, “realistic” and “game-ready”, file size, and high polygon counts are not evidence that a vehicle looks realistic.
+
+**Why:** Some downloadable procedural vehicles advertised as realistic still had toy-like bodies; importing more of them did not meet the user's reference.
+
+**How to apply:** Reject unsuitable silhouettes before integration, and verify accepted models again in the actual street scene. A polished source render does not establish that the game's materials, lighting, or surrounding architecture work correctly.

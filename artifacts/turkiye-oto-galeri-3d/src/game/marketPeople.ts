@@ -103,7 +103,7 @@ export function createMarketPerson(car: Vehicle, index: number, owned: boolean, 
         }
         mixer?.update(dt);
       }
-      label.visible = showLabel && distanceSq < 35 ** 2;
+      label.visible = showLabel && distanceSq < 18 ** 2;
     },
     dispose() {
       clearDetailedCharacter();

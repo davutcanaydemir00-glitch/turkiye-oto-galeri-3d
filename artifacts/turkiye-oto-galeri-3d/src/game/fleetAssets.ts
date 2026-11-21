@@ -51,7 +51,7 @@ export function getFleetAssetLabel(id: FleetAssetId) {
     pickup: 'Innerscene açık kasalı pickup',
     van: 'Innerscene yüksek tavanlı panelvan',
     classic: 'Innerscene klasik sedan',
-    sport: 'Innerscene orta motorlu süper otomobil · CC0',
+    sport: 'Ferrari 458 Italia · vicent091036 · CC BY 4.0',
     hypercar: 'Innerscene orta motorlu süper otomobil · CC0',
     'passenger-van': 'Innerscene yan camlı yolcu vanı',
     'pickup-covered': 'Innerscene tonneau kapaklı pickup',
@@ -75,7 +75,7 @@ export function getFleetAssetPreviewUrl(id: FleetAssetId) {
   return `${basePath}api/vehicle-assets/${id}/preview?v=${FLEET_MODEL_REVISION}`;
 }
 
-export const FLEET_MODEL_REVISION = 'android-street-1k-v1';
+export const FLEET_MODEL_REVISION = 'authored-curved-sport-v3';
 
 type AssetRole = 'paint' | 'brake' | 'headlight' | 'ordinary';
 type GeometryPart = { geometry: THREE.BufferGeometry; material: THREE.Material; role: AssetRole };
@@ -221,8 +221,8 @@ function semanticDirection(records: MeshRecord[], bounds: THREE.Box3) {
       return new THREE.Vector3(axis === 'x' ? Math.sign(delta) : 0, 0, axis === 'z' ? Math.sign(delta) : 0);
     }
   }
-  const wheelFront = records.filter(({ name }) => /(?:wheel|tyre|tire)[\s_.-]*front|front[\s_.-]*(?:wheel|tyre|tire)/i.test(name));
-  const wheelRear = records.filter(({ name }) => /(?:wheel|tyre|tire)[\s_.-]*rear|rear[\s_.-]*(?:wheel|tyre|tire)/i.test(name));
+  const wheelFront = records.filter(({ name }) => /(?:wheel|tyre|tire)[\s_.-]*(?:front|f[lr]\b)|front[\s_.-]*(?:wheel|tyre|tire)/i.test(name));
+  const wheelRear = records.filter(({ name }) => /(?:wheel|tyre|tire)[\s_.-]*(?:rear|r[lr]\b)|rear[\s_.-]*(?:wheel|tyre|tire)/i.test(name));
   if (wheelFront.length && wheelRear.length) {
     const average = (items: MeshRecord[]) => items.reduce((sum, item) => sum.add(item.center), new THREE.Vector3()).divideScalar(items.length);
     const delta = average(wheelFront).sub(average(wheelRear));
@@ -341,7 +341,7 @@ function collectRecords(root: THREE.Group) {
 }
 
 function collectWheelCenters(root: THREE.Group, records: MeshRecord[]) {
-  const named = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR']
+  const named = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']
     .map((name) => root.getObjectByName(name))
     .filter((object): object is THREE.Object3D => !!object);
   const namedCenters = named
@@ -411,7 +411,7 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
         material.transmission = 0;
         material.thickness = 0;
       }
-      if (/glass|window|glazing/i.test(material.name)) {
+      if (/glass|window|glazing/i.test(material.name) && !/tail|projector|head.?lamp|head.?light/i.test(material.name)) {
         material.transparent = true;
         material.opacity = .72;
         material.depthWrite = false;
@@ -626,9 +626,9 @@ function cloneMaterial(
     if (material.map && hasFlatBaseColor(material.map)) material.map = null;
     material.color.set(color);
     const physicalPaint = material as THREE.MeshPhysicalMaterial;
-    physicalPaint.clearcoat = 0.78;
-    physicalPaint.clearcoatRoughness = 0.16;
-    material.roughness = Math.max(0.2, Math.min(0.4, material.roughness));
+    physicalPaint.clearcoat = 0.88;
+    physicalPaint.clearcoatRoughness = 0.1;
+    material.roughness = Math.max(0.18, Math.min(0.3, material.roughness));
     material.needsUpdate = true;
     paintMaterials.add(material);
   } else if (role === 'brake') {

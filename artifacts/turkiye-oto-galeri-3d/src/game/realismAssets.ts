@@ -1,9 +1,9 @@
 import { readAssetBlob } from './assetBlob';
 
-/** Project-owned CC0 bytes are keyed by release to prevent stale CacheStorage hits. */
+/** Project-owned licensed bytes are keyed by release to prevent stale CacheStorage hits. */
 const basePrefix = import.meta.env?.BASE_URL || '/';
 const basePath = basePrefix.endsWith('/') ? basePrefix : `${basePrefix}/`;
-export const OWNED_GAME_ASSET_REVISION = 'android-street-1k-v1';
+export const OWNED_GAME_ASSET_REVISION = 'mobile-characters-sky-v2';
 
 export function getOwnedGameAssetUrl(id: string) {
   return `${basePath}api/game-assets/${id}?v=${OWNED_GAME_ASSET_REVISION}`;
@@ -85,7 +85,7 @@ export const ASSET_CREDITS = [
     changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
   },
   {
-    title: 'Orta motorlu kapalı gövdeli süper otomobil · sport / hypercar',
+    title: 'Orta motorlu kapalı gövdeli süper otomobil · hypercar',
     author: 'Innerscene · generic-mid-engine-supercar-73f252c5',
     license: 'CC0 · Kamu malı',
     url: 'https://www.innerscene.com/tools/library/3d-parts/generic-mid-engine-supercar-73f252c5',
@@ -97,6 +97,13 @@ export const ASSET_CREDITS = [
     license: 'CC0 · Kamu malı',
     url: 'https://www.innerscene.com/tools/library/3d-parts/passenger-van-with-side-windows-474dd4a2',
     changes: 'Oyun ölçeğine uyarlama, seçili boya rengi ve sürüş tekerlek bağlantıları.',
+  },
+  {
+    title: 'Ferrari 458 Italia · ayrıntılı spor otomobil',
+    author: 'vicent091036 · three.js model dağıtımı',
+    license: 'CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/',
+    url: 'https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6',
+    changes: 'Draco sıkıştırması çevrimdışı açıldı; oyun ölçeği, boya, cam, kokpit ve bağımsız tekerlek bağlantıları uyarlandı.',
   },
   {
     title: 'Tonneau kapaklı çift kabin pickup',

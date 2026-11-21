@@ -1,4 +1,4 @@
-// Reproducible import of approved public-domain assets into this project's storage.
+// Reproducible import of approved licensed assets into this project's storage.
 // Source bytes stay out of Git. Never accepts user-supplied upstream URLs.
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -83,6 +83,26 @@ async function main() {
     entries.push({ id, title, sourcePage, sourceUrl: `https://www.innerscene.com/api/library/${slug}/download`, contentType: "model/gltf-binary", ext: "glb", license: "CC0-1.0" });
     if (id.startsWith("vehicle-")) entries.push({ id: id.replace("vehicle-", "preview-"), title: `${title} source preview`, sourcePage, sourceUrl: `https://www.innerscene.com/api/library/${slug}/preview`, contentType: "image/jpeg", ext: "jpg", license: "CC0-1.0" });
   }
+  // A separate, authored curved body, not another trim of the generic hypercar.
+  // Keep attribution with the shipped bytes and decode offline: Android clients
+  // must not fetch external workers/WASM just to display an owned vehicle.
+  Object.assign(entries.find(entry => entry.id === "vehicle-sport"), {
+    title: "Ferrari 458 Italia by vicent091036",
+    sourcePage: "https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6",
+    sourceUrl: "https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/ferrari.glb",
+    license: "CC-BY-4.0",
+    decodeDraco: true,
+    triangleRatio: 0.45,
+  });
+  Object.assign(entries.find(entry => entry.id === "preview-sport"), {
+    title: "Ferrari 458 Italia source preview by vicent091036 / three.js",
+    sourcePage: "https://threejs.org/examples/webgl_materials_car.html",
+    sourceUrl: "https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/screenshots/webgl_materials_car.jpg",
+    license: "CC-BY-4.0",
+  });
+  Object.assign(entries.find(entry => entry.id === "driver-character"), {
+    triangleRatio: 0.28,
+  });
   for (const [prefix, polyId] of [["pavement", "pavement_02"], ["concrete", "concrete_wall_006"], ["brick", "red_brick_03"], ["asphalt", "asphalt_02"]]) {
     if (only && !only.split(",").some(id => id.startsWith(`${prefix}-`))) continue;
     const response = await fetch(`https://api.polyhaven.com/files/${polyId}`);
@@ -114,13 +134,36 @@ async function main() {
     while (cursor < selectedEntries.length) {
       const entry = selectedEntries[cursor++];
       const previous = previousManifest[entry.id];
-      const sourceBytes = previous?.sourceUrl === entry.sourceUrl
+      const sourceBytes = previous?.sourceUrl === entry.sourceUrl && !entry.decodeDraco && !entry.triangleRatio
         ? await fs.readFile(path.join(staging, `${entry.id}.${entry.ext}`)).catch(() => download(entry.sourceUrl))
         : await download(entry.sourceUrl);
       const sourceSha256 = previous?.sourceUrl === entry.sourceUrl && previous?.sourceSha256
         ? previous.sourceSha256
         : createHash("sha256").update(sourceBytes).digest("hex");
-      const bytes = entry.ext === "glb" ? optimizeGlbImages(sourceBytes, entry.id) : sourceBytes;
+      let modelBytes = sourceBytes;
+      if (entry.decodeDraco || entry.triangleRatio) {
+        const { NodeIO } = await import("@gltf-transform/core");
+        const { ALL_EXTENSIONS } = await import("@gltf-transform/extensions");
+        const draco = require("draco3dgltf");
+        const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+          "draco3d.decoder": await draco.createDecoderModule(),
+        });
+        const document = await io.readBinary(new Uint8Array(sourceBytes));
+        document.getRoot().listExtensionsUsed()
+          .filter(extension => extension.extensionName === "KHR_draco_mesh_compression")
+          .forEach(extension => extension.dispose());
+        if (entry.triangleRatio) {
+          const { simplify, weld } = await import("@gltf-transform/functions");
+          const { MeshoptSimplifier } = await import("meshoptimizer");
+          await MeshoptSimplifier.ready;
+          await document.transform(
+            weld(),
+            simplify({ simplifier: MeshoptSimplifier, ratio: entry.triangleRatio, error: 0.001, lockBorder: true }),
+          );
+        }
+        modelBytes = Buffer.from(await io.writeBinary(document));
+      }
+      const bytes = entry.ext === "glb" ? optimizeGlbImages(modelBytes, entry.id) : sourceBytes;
       if (entry.ext === "glb" && (bytes.length < 20 || bytes.toString("ascii", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length)) throw new Error(`Invalid actual GLB: ${entry.id}`);
       if (entry.ext === "jpg" && !(bytes[0] === 255 && bytes[1] === 216)) throw new Error(`Invalid JPEG: ${entry.id}`);
       if (entry.ext === "hdr" && !/^#\?(RADIANCE|RGBE)/.test(bytes.subarray(0, 20).toString())) throw new Error(`Invalid HDR: ${entry.id}`);
@@ -134,7 +177,7 @@ async function main() {
         id: entry.id, title: entry.title, objectKey, sha256, byteSize: bytes.length,
         contentType: entry.contentType, sourceUrl: entry.sourceUrl, sourcePage: entry.sourcePage, license: entry.license,
         sourceSha256,
-        processing: entry.ext === "glb" ? "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64." : "Original source bytes.",
+        processing: entry.ext === "glb" ? `${entry.decodeDraco ? "Draco decoded offline. " : ""}${entry.triangleRatio ? `Silhouette-constrained mobile mesh simplification, ratio ${entry.triangleRatio}; hierarchy, skin and clips preserved. ` : "Original geometry preserved. "}UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64.` : "Original source bytes.",
       };
       console.log(`IMPORTED ${entry.id} ${bytes.length} bytes ${sha256.slice(0, 12)}`);
     }

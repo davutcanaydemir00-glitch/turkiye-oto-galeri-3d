@@ -257,13 +257,14 @@ function createTreeInstances(
   template: CityTemplate,
   quality: CityAssetQuality,
   onSelection: (selected: ReadonlySet<TreePoint>) => void,
+  points: readonly TreePoint[] = CITY_TREE_POINTS,
 ) {
   const instances = instantiateBatches(scene, template, TREE_BUDGET[quality], quality, 'city-olive-instanced');
   let lastFocus = new THREE.Vector3(Infinity, Infinity, Infinity);
   const focus = (position: THREE.Vector3) => {
     if (lastFocus.distanceToSquared(position) < 24 * 24) return;
     lastFocus.copy(position);
-    const selected = CITY_TREE_POINTS
+    const selected = points
       .map((point) => ({ point, distance: Math.hypot(point.x - position.x, point.z - position.z) }))
       .filter(({ distance }) => distance <= TREE_RADIUS[quality])
       .sort((a, b) => a.distance - b.distance)
@@ -294,7 +295,14 @@ export function createCityAssetController(
   const failed = new Set<CityAssetId>();
   const active = new Map<CityPlacement, THREE.Box3>();
   const architectureLod = createCityArchitectureLod(scene, placements, quality, obstacles);
-  const treeLod = createCityTreeLod(scene, obstacles, CITY_TREE_POINTS);
+  // Test the *canopy*, not only the trunk, against the final building footprints.
+  // The street grid alone cannot see procedural balconies or loaded site proxies.
+  const safeTreePoints = CITY_TREE_POINTS.filter(point => !obstacles.some(box =>
+    box.max.y > 3 && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) > 3 &&
+    point.x + 3 > box.min.x && point.x - 3 < box.max.x &&
+    point.z + 3 > box.min.z && point.z - 3 < box.max.z,
+  ));
+  const treeLod = createCityTreeLod(scene, obstacles, safeTreePoints);
   const assetAbort = new AbortController();
   const focusPosition = new THREE.Vector3();
   let disposed = false;
@@ -334,7 +342,7 @@ export function createCityAssetController(
 
   const activateTemplate = (id: CityAssetId, template: CityTemplate) => {
     if (id === 'city-olive') {
-      treeFocus = createTreeInstances(scene, template, quality, treeLod.sync);
+      treeFocus = createTreeInstances(scene, template, quality, treeLod.sync, safeTreePoints);
       treeFocus(focusPosition);
       return;
     }
@@ -348,6 +356,7 @@ export function createCityAssetController(
   const updateFocus = (position: THREE.Vector3) => {
     if (disposed) return;
     focusPosition.copy(position);
+    treeLod.updateFocus(position);
     treeFocus?.(position);
     const inRange = placements
       .map((placement) => ({

@@ -23,6 +23,8 @@ import { trafficPositionAt } from './driveSafety';
 import { CITY_AUTHORED_BUILDING_SITES } from './cityAssets';
 import { createCity } from './sceneKit';
 import { makeNewGame, validateSave } from './types';
+import { planIstanbulStreetParcels } from './istanbulStreetArchitecture';
+import { CITY_ROADS, CITY_ROAD_HALF_WIDTH } from './cityLayout';
 
 const game = makeNewGame();
 const firstCar = game.marketCars[0];
@@ -131,6 +133,91 @@ try {
   assert.equal(scene.userData.istanbulRoadSpacing, 60);
   assert.equal(scene.userData.istanbulExpandedRoadSpan, 960);
   assert.equal(district.marketBays.length, 9);
+    const parcelLayout = scene.userData.istanbulProceduralBuildingFootprints as ReturnType<typeof planIstanbulStreetParcels>;
+    assert.ok(parcelLayout.length > 300, `parcel-level exclusions retain a dense district (${parcelLayout.length} procedural buildings)`);
+    assert.ok(parcelLayout.filter((building) =>
+      Math.hypot(building.x - ISTANBUL_START_POSITION.x, building.z - ISTANBUL_START_POSITION.z) < 150,
+    ).length >= 18, 'the opening 150 m contains street-facing architecture instead of erased blocks');
+    for (let i = 0; i < parcelLayout.length; i++) {
+      const a = parcelLayout[i];
+      for (let j = i + 1; j < parcelLayout.length; j++) {
+        const b = parcelLayout[j];
+        assert.ok(
+          Math.abs(a.x - b.x) >= (a.width + b.width) / 2 + 0.64 ||
+          Math.abs(a.z - b.z) >= (a.depth + b.depth) / 2 + 0.64,
+          `procedural parcel footprints do not overlap (${i}, ${j})`,
+        );
+      }
+      for (const site of CITY_AUTHORED_BUILDING_SITES) {
+        const dx = Math.max(Math.abs(a.x - site.x) - a.width / 2, 0);
+        const dz = Math.max(Math.abs(a.z - site.z) - a.depth / 2, 0);
+        assert.ok(dx * dx + dz * dz >= (site.clearance + 1.5) ** 2,
+          'procedural parcel keeps the authored city asset clearance');
+      }
+      for (const road of CITY_ROADS) {
+        assert.ok(Math.abs(a.x - road) - a.width / 2 > CITY_ROAD_HALF_WIDTH &&
+          Math.abs(a.z - road) - a.depth / 2 > CITY_ROAD_HALF_WIDTH,
+        'procedural building footprints stay clear of both axes of every 60 m road');
+      }
+    }
+    const facadeShells = scene.getObjectByName('istanbul-parcel-building-shells') as THREE.InstancedMesh | undefined;
+    const parcelRoofs = scene.getObjectByName('istanbul-parcel-roofs') as THREE.InstancedMesh | undefined;
+    const shopAwnings = scene.getObjectByName('istanbul-parcel-shop-awnings') as THREE.InstancedMesh | undefined;
+    assert.ok(facadeShells && parcelRoofs && shopAwnings, 'instanced facade, roof and shop materials are present');
+    const facadeMaterial = facadeShells!.material as THREE.MeshStandardMaterial;
+    const windowFrames = scene.getObjectByName('istanbul-parcel-window-reveals') as THREE.InstancedMesh;
+    const windowGlazing = scene.getObjectByName('istanbul-parcel-window-glazing') as THREE.InstancedMesh;
+    assert.equal(windowFrames.count, windowGlazing.count);
+    const frameTransform = new THREE.Matrix4(), glassTransform = new THREE.Matrix4();
+    const frameCenter = new THREE.Vector3(), glassCenter = new THREE.Vector3(), outward = new THREE.Vector3();
+    for (let index = 0; index < windowFrames.count; index++) {
+      windowFrames.getMatrixAt(index, frameTransform);
+      windowGlazing.getMatrixAt(index, glassTransform);
+      frameCenter.setFromMatrixPosition(frameTransform);
+      glassCenter.setFromMatrixPosition(glassTransform).sub(frameCenter);
+      outward.set(0, 0, 1).transformDirection(frameTransform);
+      assert.ok(glassCenter.dot(outward) > .1,
+        'glazing clears its opaque reveal on all four rotated facade faces');
+    }
+    assert.equal(facadeShells!.geometry.getAttribute('color'), undefined, 'procedural shells rely on instance colors, not absent vertex colors');
+    assert.equal(facadeMaterial.vertexColors, false, 'a missing geometry color attribute cannot black out facade instance colors');
+    assert.ok(facadeShells!.instanceColor, 'building tint is carried by the instanceColor buffer');
+    const firstFacadeTint = new THREE.Color();
+    facadeShells!.getColorAt(0, firstFacadeTint);
+    assert.ok(firstFacadeTint.r > 0.3 && firstFacadeTint.g > 0.3 && firstFacadeTint.b > 0.3,
+      'facade instance tint remains a warm plaster color rather than near-black');
+    for (const mesh of [parcelRoofs!, shopAwnings!]) {
+      assert.equal(mesh.geometry.getAttribute('color'), undefined);
+      assert.equal((mesh.material as THREE.MeshStandardMaterial).vertexColors, false,
+        `${mesh.name} does not enable vertex colors without a geometry color attribute`);
+      assert.ok(mesh.instanceColor);
+    }
+    const windowFrameMesh = scene.getObjectByName('istanbul-parcel-window-reveals') as THREE.InstancedMesh;
+    assert.equal((windowFrameMesh.material as THREE.MeshStandardMaterial).color.getHexString(), 'b8aa91',
+      'window frames use muted limestone rather than glaring white');
+    const halfTurnIndex = parcelLayout.findIndex((parcel) => Math.abs(Math.sin(parcel.yaw)) < 0.1 && parcel.yaw > 2);
+    assert.ok(halfTurnIndex >= 0, 'the procedural district includes a 180-degree-facing facade');
+    const halfTurnMatrix = new THREE.Matrix4();
+    const halfTurnScale = new THREE.Vector3();
+    facadeShells!.getMatrixAt(halfTurnIndex, halfTurnMatrix);
+    halfTurnMatrix.decompose(new THREE.Vector3(), new THREE.Quaternion(), halfTurnScale);
+    assert.ok(Math.abs(halfTurnScale.x - parcelLayout[halfTurnIndex].width) < 0.001 &&
+      Math.abs(halfTurnScale.z - parcelLayout[halfTurnIndex].depth) < 0.001,
+    'a 180-degree yaw preserves the planned world footprint dimensions');
+    const marketGround = scene.children
+      .filter((object): object is THREE.Mesh => object instanceof THREE.Mesh)
+      .find((mesh) => mesh.geometry instanceof THREE.PlaneGeometry &&
+        Math.abs(mesh.position.x - ISTANBUL_MARKET_CENTER.x) < 0.01 &&
+        Math.abs(mesh.position.z - ISTANBUL_MARKET_CENTER.z) < 0.01);
+    assert.equal(marketGround?.receiveShadow, true, 'the asphalt market apron receives sun shadows');
+    const districtBatches = scene.children.filter((object): object is THREE.InstancedMesh =>
+      object instanceof THREE.InstancedMesh && object.name === 'istanbul-district-instanced',
+    );
+    assert.ok(districtBatches.length > 0, 'distant skyline and landmark instance batches are generated');
+    for (const batch of districtBatches) {
+      assert.equal((batch.material as THREE.MeshStandardMaterial).vertexColors, false,
+        'district instance-color batches do not require a missing geometry color attribute');
+    }
   assert.ok(ISTANBUL_START_POSITION.distanceTo(ISTANBUL_MARKET_CENTER) < 70, 'the first drive spawn is staged at the market approach');
   const toMarket = ISTANBUL_MARKET_CENTER.clone().sub(ISTANBUL_START_POSITION).setY(0).normalize();
   const openingForward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), ISTANBUL_START_YAW);

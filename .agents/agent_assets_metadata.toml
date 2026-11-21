@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "ot7mP1LpCaK7lw5HUocxX"
+uri = "file://generated-artifacts/realism-verified-gameplay.jpg"
+type = "image"
+title = "Oyunun içinden güncel 3D görüntü"
+description = "Çalışan oyundan alınan yatay telefon görüntüsü: yeni spor araç gövdesi, bina cepheleri ve güncellenen malzemeler."
+logical_id = "f8fdaee3-2791-4922-95c7-2c4dd23ba087"
+content_hash = "sha256:f9297af1a508b04cdf7fda245155767711540df8afd696aa38b1c0ba35ac1310"
+size = 135397
+mtime_ms = 1795277314016
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:84fbe351-eeab-4fe7-9bf0-506aadb6ca51/f8fdaee3-2791-4922-95c7-2c4dd23ba087/d4894495-d17b-4ade-be6d-30944acccf5a"
+storage_version_token = "1795277448121529"
+content_type = "image/jpeg"

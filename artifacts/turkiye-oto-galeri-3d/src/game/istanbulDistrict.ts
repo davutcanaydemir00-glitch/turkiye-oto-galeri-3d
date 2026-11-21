@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createCityStreets } from './cityStreets';
 import { CITY_BUILDING_SETBACK, CITY_MARKET, CITY_MOSQUE, CITY_GALATA, CITY_ASPHALT_Y } from './cityLayout';
+import { createIstanbulStreetArchitecture } from './istanbulStreetArchitecture';
 
 export type MarketBay = { position: THREE.Vector3; rotation: number };
 export type ExpandedDistrict = { obstacles: THREE.Box3[]; marketBays: MarketBay[] };
@@ -61,13 +62,22 @@ function instanced(scene: THREE.Scene, geometry: THREE.BufferGeometry, material:
 
 function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuildingSites: readonly AuthoredBuildingSite[], asphalt?: THREE.Material) {
   createCityStreets(scene, obstacles, asphalt);
+  // Each buildable parcel is tested against the actual protected footprint.
+  // A nearby authored asset no longer erases every 60 m block around it.
+  createIstanbulStreetArchitecture(scene, obstacles, authoredBuildingSites);
+  return;
+  /*
+   * The former block-center exclusion generator is retained below only as
+   * historical context; live city generation returns through the parcel
+   * architecture module above.
+   */
   const q = new THREE.Quaternion();
   const m = new THREE.Matrix4();
   const pos = new THREE.Vector3();
 
   const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
-  const bodyMat = new THREE.MeshStandardMaterial({ color: '#ded2bd', roughness: 0.9, vertexColors: true });
-  const roofMat = new THREE.MeshStandardMaterial({ color: '#665b51', roughness: 0.95, vertexColors: true });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#ded2bd', roughness: 0.9 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: '#665b51', roughness: 0.95 });
   const windowMat = new THREE.MeshStandardMaterial({ color: '#354a50', roughness: 0.28, metalness: 0.2 });
   const bodies: THREE.Matrix4[] = [];
   const bodyColors: THREE.Color[] = [];
@@ -183,8 +193,8 @@ function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuild
   const railMaterial = new THREE.MeshStandardMaterial({ color: '#414a49', roughness: 0.52, metalness: 0.55 });
   const plinthMaterial = new THREE.MeshStandardMaterial({ color: '#8c8272', roughness: 0.9 });
   const storefrontGlassMaterial = new THREE.MeshStandardMaterial({ color: '#253b42', roughness: 0.3, metalness: 0.18 });
-  const shopSignMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72, vertexColors: true });
-  const shopAwningMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82, vertexColors: true });
+  const shopSignMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72 });
+  const shopAwningMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82 });
   const framesMesh = instanced(scene, detailGeo, frameMaterial, windowFrames);
   framesMesh.castShadow = true;
   instanced(scene, detailGeo, windowMat, windows);
@@ -376,9 +386,9 @@ function addDistantSkyline(scene: THREE.Scene) {
       }
     }
   }
-  const podiumMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, vertexColors: true });
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82, vertexColors: true });
-  const crownMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85, vertexColors: true });
+  const podiumMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 });
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82 });
+  const crownMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 });
   const windowMaterial = new THREE.MeshStandardMaterial({
     color: '#526d76',
     roughness: 0.38,
@@ -392,12 +402,16 @@ function addDistantSkyline(scene: THREE.Scene) {
   instanced(scene, new THREE.BoxGeometry(1, 1, 1), windowMaterial, windows);
 }
 
-function addMarket(scene: THREE.Scene, obstacles: THREE.Box3[]) {
+function addMarket(scene: THREE.Scene, obstacles: THREE.Box3[], asphalt?: THREE.Material) {
   const centerX = CITY_MARKET.x;
   const centerZ = CITY_MARKET.z;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), new THREE.MeshStandardMaterial({ color: '#88877e', roughness: 0.94 }));
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(48, 48),
+    asphalt ?? new THREE.MeshStandardMaterial({ color: '#373c3d', roughness: 0.9 }),
+  );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(centerX, 0.025, centerZ);
+  ground.receiveShadow = true;
   scene.add(ground);
   const yellow = new THREE.MeshStandardMaterial({ color: '#d3ad67', roughness: 0.7 });
   const lineGeo = new THREE.BoxGeometry(0.12, 0.035, 12);
@@ -458,7 +472,7 @@ export function createIstanbulDistrict(
   delete scene.userData.istanbulLandmarkObstacles;
   obstacles.push(addCoast(scene));
   addSuspensionBridge(scene);
-  const marketBays = addMarket(scene, obstacles);
+  const marketBays = addMarket(scene, obstacles, asphalt);
   scene.userData.istanbulWorldBounds = ISTANBUL_WORLD_BOUNDS;
   scene.userData.istanbulRoadSpacing = ISTANBUL_ROAD_SPACING;
     scene.userData.istanbulExpandedRoadSpan = ISTANBUL_TRAFFIC_HALF_SPAN * 2;

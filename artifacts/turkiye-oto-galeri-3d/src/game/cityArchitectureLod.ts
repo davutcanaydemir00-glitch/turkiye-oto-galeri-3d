@@ -21,10 +21,15 @@ export function createCityArchitectureLod(
   const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#c8c7bd', roughness: 0.82 });
   const roofMaterial = new THREE.MeshStandardMaterial({ color: '#616d72', roughness: 0.75 });
   const windowMaterial = new THREE.MeshStandardMaterial({ color: '#44616c', roughness: 0.36, metalness: 0.28 });
+  const revealMaterial = new THREE.MeshStandardMaterial({ color: '#ddd1bb', roughness: 0.86 });
+  const ledgeMaterial = new THREE.MeshStandardMaterial({ color: '#887d6e', roughness: 0.9 });
   const bodies = new THREE.InstancedMesh(geometry, bodyMaterial, sites.length);
   const roofs = new THREE.InstancedMesh(geometry, roofMaterial, sites.length);
   const windows = new THREE.InstancedMesh(geometry, windowMaterial, sites.length * 30 * 16);
-  const meshes = [bodies, roofs, windows];
+  const reveals = new THREE.InstancedMesh(geometry, revealMaterial, sites.length * 30 * 16);
+  const ledges = new THREE.InstancedMesh(geometry, ledgeMaterial, sites.length * 30 * 16);
+  const cornices = new THREE.InstancedMesh(geometry, ledgeMaterial, sites.length * 4);
+  const meshes = [bodies, roofs, windows, reveals, ledges, cornices];
   meshes.forEach((mesh, index) => {
     mesh.name = `city-architecture-distance-lod:${index}`;
     mesh.frustumCulled = false;
@@ -49,6 +54,7 @@ export function createCityArchitectureLod(
   function sync(detailed: ReadonlySet<Site>) {
     let buildingCount = 0;
     let windowCount = 0;
+    let corniceCount = 0;
     sites.forEach((site) => {
       if (detailed.has(site)) { removeProxyCollider(site); return; }
       const [width, height, depth] = dimensions[site.id];
@@ -80,26 +86,53 @@ export function createCityArchitectureLod(
         ));
       bodies.setMatrixAt(buildingCount, matrix(center.x, center.y, center.z, size.x, size.y, size.z));
       roofs.setMatrixAt(buildingCount++, matrix(center.x, bounds.max.y + 0.12, center.z, size.x + 0.3, 0.24, size.z + 0.3));
+      for (const face of [-1, 1]) {
+        cornices.setMatrixAt(corniceCount++, matrix(center.x, bounds.max.y - 0.22, center.z + face * (size.z / 2 + 0.13), size.x + 0.38, 0.32, 0.3));
+        cornices.setMatrixAt(corniceCount++, matrix(center.x + face * (size.x / 2 + 0.13), bounds.max.y - 0.22, center.z, 0.3, 0.32, size.z + 0.38));
+      }
       const floors = Math.min(30, Math.max(1, Math.floor(size.y / 3.6)));
       for (let floor = 0; floor < floors; floor++) {
         const y = bounds.min.y + (floor + 0.55) * size.y / floors;
         for (let column = 0; column < columns; column++) {
           const fraction = (column + 1) / (columns + 1);
           for (const side of [-1, 1]) {
-            windows.setMatrixAt(windowCount++, matrix(
+            const frontWindow = matrix(
               bounds.min.x + fraction * size.x, y, center.z + side * (size.z / 2 + 0.025),
               Math.min(1.5, size.x / (columns * 2)), 1.25, 0.06,
-            ));
-            windows.setMatrixAt(windowCount++, matrix(
+            );
+            const frontReveal = matrix(
+              bounds.min.x + fraction * size.x, y, center.z + side * (size.z / 2 + 0.012),
+              Math.min(1.76, size.x / (columns * 2) + 0.2), 1.5, 0.08,
+            );
+            const frontLedge = matrix(
+              bounds.min.x + fraction * size.x, y - 0.74, center.z + side * (size.z / 2 + 0.055),
+              Math.min(1.9, size.x / (columns * 2) + 0.32), 0.12, 0.2,
+            );
+            const sideWindow = matrix(
               center.x + side * (size.x / 2 + 0.025), y, bounds.min.z + fraction * size.z,
               0.06, 1.25, Math.min(1.5, size.z / (columns * 2)),
-            ));
+            );
+            const sideReveal = matrix(
+              center.x + side * (size.x / 2 + 0.012), y, bounds.min.z + fraction * size.z,
+              0.08, 1.5, Math.min(1.76, size.z / (columns * 2) + 0.2),
+            );
+            const sideLedge = matrix(
+              center.x + side * (size.x / 2 + 0.055), y - 0.74, bounds.min.z + fraction * size.z,
+              0.2, 0.12, Math.min(1.9, size.z / (columns * 2) + 0.32),
+            );
+            windows.setMatrixAt(windowCount, frontWindow);
+            reveals.setMatrixAt(windowCount, frontReveal);
+            ledges.setMatrixAt(windowCount++, frontLedge);
+            windows.setMatrixAt(windowCount, sideWindow);
+            reveals.setMatrixAt(windowCount, sideReveal);
+            ledges.setMatrixAt(windowCount++, sideLedge);
           }
         }
       }
     });
     bodies.count = roofs.count = buildingCount;
-    windows.count = windowCount;
+    windows.count = reveals.count = ledges.count = windowCount;
+    cornices.count = corniceCount;
     meshes.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; });
   }
 
@@ -114,6 +147,8 @@ export function createCityArchitectureLod(
       bodyMaterial.dispose();
       roofMaterial.dispose();
       windowMaterial.dispose();
+      revealMaterial.dispose();
+      ledgeMaterial.dispose();
     },
   };
 }

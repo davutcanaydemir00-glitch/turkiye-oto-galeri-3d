@@ -210,15 +210,15 @@
   "driver-character": {
     "id": "driver-character",
     "title": "Sam detailed skinned driver with seven locomotion animations",
-    "objectKey": "android-street/assets/e5d6986f951848a905942c4106d06c3cda617f98343d531eb2323f89629a0809.glb",
-    "sha256": "e5d6986f951848a905942c4106d06c3cda617f98343d531eb2323f89629a0809",
-    "byteSize": 10754448,
+    "objectKey": "android-street/assets/62787e6b6d3ccce26980c928f6af26cc19a395fb0ed7a20f7b8116dfed235e62.glb",
+    "sha256": "62787e6b6d3ccce26980c928f6af26cc19a395fb0ed7a20f7b8116dfed235e62",
+    "byteSize": 8521540,
     "contentType": "model/gltf-binary",
     "sourceUrl": "https://www.innerscene.com/api/library/locomotion-collection-sam-3d-person-animated-dc23800f/download",
     "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/locomotion-collection-sam-3d-person-animated-dc23800f",
     "license": "CC0-1.0",
     "sourceSha256": "b29700eeba1607d879f85f0a93a58ad458d5397ec509226826b0868b2ce40777",
-    "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.28; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "pavement-color": {
     "id": "pavement-color",
@@ -417,15 +417,15 @@
   },
   "preview-sport": {
     "id": "preview-sport",
-    "title": "Detailed mid-engine sports coupe source preview",
-    "objectKey": "android-street/assets/c166f2a055a19bd5ebc282eb68b3b7d222cd402cc1e37372e7967980ada1389e.jpg",
-    "sha256": "c166f2a055a19bd5ebc282eb68b3b7d222cd402cc1e37372e7967980ada1389e",
-    "byteSize": 29752,
+    "title": "Ferrari 458 Italia source preview by vicent091036 / three.js",
+    "objectKey": "android-street/assets/e0ca2f48dc40c79c50f6b1604e472af08ee78cf2c532ea744913adaea7c15586.jpg",
+    "sha256": "e0ca2f48dc40c79c50f6b1604e472af08ee78cf2c532ea744913adaea7c15586",
+    "byteSize": 21084,
     "contentType": "image/jpeg",
-    "sourceUrl": "https://www.innerscene.com/api/library/generic-mid-engine-supercar-73f252c5/preview",
-    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-mid-engine-supercar-73f252c5",
-    "license": "CC0-1.0",
-    "sourceSha256": "c166f2a055a19bd5ebc282eb68b3b7d222cd402cc1e37372e7967980ada1389e",
+    "sourceUrl": "https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/screenshots/webgl_materials_car.jpg",
+    "sourcePage": "https://threejs.org/examples/webgl_materials_car.html",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "e0ca2f48dc40c79c50f6b1604e472af08ee78cf2c532ea744913adaea7c15586",
     "processing": "Original source bytes."
   },
   "preview-suv": {
@@ -612,16 +612,16 @@
   },
   "vehicle-sport": {
     "id": "vehicle-sport",
-    "title": "Detailed mid-engine sports coupe",
-    "objectKey": "android-street/assets/30edce24a0cf52dc5ba5fe48589806259d076e4faa5568dcb987699cbbe38004.glb",
-    "sha256": "30edce24a0cf52dc5ba5fe48589806259d076e4faa5568dcb987699cbbe38004",
-    "byteSize": 3515084,
+    "title": "Ferrari 458 Italia by vicent091036",
+    "objectKey": "android-street/assets/f519399efca5054bdc763a343c0aebac22f3336ef60cb36bd33d82eeeeece555.glb",
+    "sha256": "f519399efca5054bdc763a343c0aebac22f3336ef60cb36bd33d82eeeeece555",
+    "byteSize": 11633432,
     "contentType": "model/gltf-binary",
-    "sourceUrl": "https://www.innerscene.com/api/library/generic-mid-engine-supercar-73f252c5/download",
-    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-mid-engine-supercar-73f252c5",
-    "license": "CC0-1.0",
-    "sourceSha256": "ad0fd94845edb9af474407fe08fb379b624c56ec4d4b4ad6b47822b65c6f8903",
-    "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+    "sourceUrl": "https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/ferrari.glb",
+    "sourcePage": "https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "cafe3f48da6797aa9bde75ca768bc5b57db366575fd233e90df186ae988a876e",
+    "processing": "Draco decoded offline. Silhouette-constrained mobile mesh simplification, ratio 0.45; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "vehicle-suv": {
     "id": "vehicle-suv",
