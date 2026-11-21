@@ -4,7 +4,7 @@ import CityMap from './CityMap';
 import * as THREE from 'three';
 import { CITY_ASPHALT_Y, cityGroundHeight } from './cityLayout';
 import { sweepVehicle, vehicleHitsWorld, vehicleIntersectsObstacle } from './worldCollisions';
-import { createMarketPerson } from './marketPeople';
+import { createMarketPerson, type MarketPerson } from './marketPeople';
 import type { WorldParking, WorldParkingPose } from './worldTrading';
 import type { NegotiationResult } from './types';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
@@ -95,6 +95,7 @@ type WorldPose = {
 type TrafficActor = {
   car: THREE.Group;
   category: Vehicle['category'];
+  visualProfile?: Vehicle['visualProfile'];
   color: string;
   modelRequested: boolean;
   lane: number;
@@ -112,7 +113,7 @@ type ParkedActor = {
   vehicleId?: string;
   owned?: boolean;
   asking?: number;
-  person?: ReturnType<typeof createMarketPerson>;
+  person?: MarketPerson;
 };
 
 const clamp = (value: number, min: number, max: number) =>
@@ -344,7 +345,7 @@ export default function GameWorld({
     const quality = resolveGraphicsQuality(preferences.quality, host.clientWidth);
     const qualityConfig = {
       low: {
-        pixelRatio: 0.9, maxRenderPixels: MAX_RENDER_PIXELS.low, shadows: false, shadowSize: 512, far: isCityEnvironment ? 1350 : 420, npc: 0.45,
+        pixelRatio: 0.9, maxRenderPixels: MAX_RENDER_PIXELS.low, shadows: true, shadowSize: 512, far: isCityEnvironment ? 1350 : 420, npc: 0.45,
         trafficCap: 2, parkedCap: 1, pedestrianCap: 2,
         trafficLoadRadius: 62, trafficCullRadius: 72, parkedCullRadius: 58, pedestrianCullRadius: 54,
       },
@@ -441,13 +442,32 @@ export default function GameWorld({
     const assetAbort = new AbortController();
     const loadedSurfaceTextures: THREE.Texture[] = [];
     const walkerTextures = new Set<THREE.Texture>();
-    scene.add(
-      new THREE.HemisphereLight(
-        isNight ? '#7f96bd' : '#cfe0ec',
-        isNight ? '#2a2a30' : '#8a7f6c',
-        isNight ? 0.5 : 1.15,
-      ),
+    const hemisphere = new THREE.HemisphereLight(
+      isNight ? '#7f96bd' : '#cfe0ec',
+      isNight ? '#2a2a30' : '#8a7f6c',
+      isNight ? 0.5 : 1.15,
     );
+    scene.add(hemisphere);
+    const nightAmbientColor = new THREE.Color('#8396ac');
+    const dayAmbientColor = new THREE.Color('#cfe0ec');
+    const nightGroundColor = new THREE.Color('#303640');
+    const dayGroundColor = new THREE.Color('#8a7f6c');
+    const nightSunColor = new THREE.Color('#9fb4e0');
+    const daySunColor = new THREE.Color('#ffe9c4');
+    const nightSkyColor = new THREE.Color('#344454');
+    const daySkyColor = new THREE.Color(
+      isCityEnvironment
+        ? preferences.weather === 'cloudy' ? '#a7bac2' : '#b3d2e1'
+        : preferences.weather === 'cloudy' ? '#a4a99f' : '#d9d5c4',
+    );
+    const nightFogColor = new THREE.Color(preferences.weather === 'fog' ? '#737d7d' : '#3c4b59');
+    const dayFogColor = new THREE.Color(
+      preferences.weather === 'fog'
+        ? isCityEnvironment ? '#acbbc0' : '#a9b1ad'
+        : isCityEnvironment ? '#b9d0d9' : '#d9d5c4',
+    );
+    const liveSkyColor = new THREE.Color();
+    const liveFogColor = new THREE.Color();
     const sun = new THREE.DirectionalLight(isNight ? '#9fb4e0' : '#ffe9c4', isNight ? 0.45 : 3.1);
     sun.castShadow = qualityConfig.shadows;
     sun.shadow.mapSize.set(qualityConfig.shadowSize, qualityConfig.shadowSize);
@@ -470,7 +490,7 @@ export default function GameWorld({
           proceduralBuildings: false,
           proceduralTrees: false,
           proceduralLandmarks: false,
-          proceduralFacilities: false,
+          proceduralFacilities: true,
           serviceFixtures: true,
           streetGrid: false,
         })
@@ -870,8 +890,8 @@ export default function GameWorld({
       return container;
     };
     const showroom = activeRegion === 'city' ? [
-      { color: '#2f6676', x: -19.5, z: -9.5, cat: 'SUV' as const, profile: 'suv-adventure' as const },
-      { color: '#e8ecea', x: -12, z: -10, cat: 'Spor otomobil' as const, profile: 'hypercar-track' as const },
+      { color: '#364d43', x: -19.5, z: -9.5, cat: 'Lüks otomobil' as const, profile: 'grand-tourer-stock' as const },
+      { color: '#d7d9d3', x: -12, z: -10, cat: 'Spor otomobil' as const, profile: 'coupe-stock' as const },
     ] : [];
     for (const s of showroom) {
       const display = makeVehicleContainer(s.cat, s.color, 1);
@@ -907,7 +927,13 @@ export default function GameWorld({
       for (const [id, slot] of slots) {
         if (!marketCarsRef.current.some((car) => car.id === id) || occupied.has(slot)) slots.delete(id);
       }
-      for (const car of marketCarsRef.current) {
+      // Show the newly imported bodies in the physical market too, not only
+      // at the end of the management catalogue. Existing bay assignments stay
+      // stable until a car is purchased or a bay becomes occupied.
+      const showcaseIds = ['m-50', 'm-52', 'm-54', 'm-56', 'm-58'];
+      const showcase = showcaseIds.flatMap((id) => marketCarsRef.current.filter((car) => car.id === id));
+      const marketDisplayOrder = [...showcase, ...marketCarsRef.current.filter((car) => !showcaseIds.includes(car.id))];
+      for (const car of marketDisplayOrder) {
         if (slots.has(car.id)) continue;
         const free = marketBays.findIndex((_, i) => i < 8 && !occupied.has(i) && ![...slots.values()].includes(i));
         if (free < 0) break;
@@ -1024,16 +1050,23 @@ export default function GameWorld({
       }
     });
     const trafficCars: TrafficActor[] = [];
-    const trafficCats = ['Sedan', 'Hatchback', 'SUV', 'Hafif ticari', 'Sedan', 'Pickup'] as const;
+    const trafficSpecs: Array<{ category: Vehicle['category']; visualProfile: Vehicle['visualProfile'] }> = [
+      { category: 'Sedan', visualProfile: 'estate-stock' },
+      { category: 'Hatchback', visualProfile: 'hatch-city' },
+      { category: 'SUV', visualProfile: 'compact-suv-stock' },
+      { category: 'Hafif ticari', visualProfile: 'van-passenger' },
+      { category: 'Spor otomobil', visualProfile: 'coupe-stock' },
+      { category: 'Pickup', visualProfile: 'pickup-open' },
+    ];
     const trafficCount = Math.min(
       qualityConfig.trafficCap,
       Math.round((regionData?.trafficCount ?? 9) * qualityConfig.npc),
     );
     for (let i = 0; i < trafficCount; i++) {
       const colors = ['#b57a43', '#477374', '#c0c3bb', '#788b9b', '#7a3d3a', '#d6d2c4'];
-      const category = trafficCats[i % trafficCats.length];
+      const { category, visualProfile } = trafficSpecs[i % trafficSpecs.length];
       const color = colors[i % colors.length];
-      const car = makeVehicleContainer(category, color, 0.84);
+      const car = makeVehicleContainer(category, color, 1);
       const lane = activeRegion === 'city'
         ? [-180, -120, 60, 120, 240][i % 5]
         : (i % 2 ? 1 : -1) * (activeRegion === 'highway' ? 2.8 + (i % 3) * 2.8 : 1.5);
@@ -1052,6 +1085,7 @@ export default function GameWorld({
       trafficCars.push({
         car,
         category,
+        visualProfile,
         color,
         modelRequested: false,
         lane: pathLane,
@@ -1062,21 +1096,105 @@ export default function GameWorld({
         stoppedAt: null,
       });
     }
-    const pedestrians: Array<{ group: THREE.Group; base: number; speed: number; phase: number }> = [];
+    const pedestrians: Array<{
+      group: THREE.Group;
+      primitive: THREE.Group;
+      detailIndex?: number;
+      base: number;
+      speed: number;
+      phase: number;
+    }> = [];
     const pedZ = [6.7, -6.7, 66.7, 53.3, -53.3, -66.7];
     const pedestrianCount = activeRegion === 'city'
       ? Math.min(qualityConfig.pedestrianCap, Math.round(12 * qualityConfig.npc))
       : 0;
     for (let i = 0; i < pedestrianCount; i++) {
-      const person = createPedestrian(i);
+      const person = new THREE.Group();
+      person.name = `street-pedestrian-${i}`;
+      const primitive = createPedestrian(i);
+      primitive.rotation.y = WALKER_MODEL_FORWARD_OFFSET;
+      primitive.position.y = -0.14;
+      person.add(primitive);
       const pedPositionX = activeRegion === 'city' ? -50 + i * 9 : spawn.x + (i % 2 ? -6 : 6);
       const pedPositionZ = activeRegion === 'city' ? pedZ[i % pedZ.length] : -70 + i * 12;
-      person.position.set(pedPositionX, elevationAt(pedPositionX, pedPositionZ) + 0.2, pedPositionZ);
+      person.position.set(pedPositionX, elevationAt(pedPositionX, pedPositionZ), pedPositionZ);
       scene.add(person);
-      pedestrians.push({ group: person, base: -50 + i * 9, speed: 0.7 + (i % 4) * 0.18, phase: i * 1.3 });
+      pedestrians.push({ group: person, primitive, base: -50 + i * 9, speed: 0.7 + (i % 4) * 0.18, phase: i * 1.3 });
     }
-
     let walker: THREE.Group | null = null;
+    const crowdFocus = () => inspectionTarget?.car.position ?? (onFootRef.current && walker ? walker.position : player.position);
+    const streetHumanPool: Array<{
+      model: THREE.Group;
+      mixer: THREE.AnimationMixer;
+      action: THREE.AnimationAction | null;
+      pedestrianIndex?: number;
+    }> = [];
+    const marketHumanPool: THREE.Group[] = [];
+    const marketHumanAssignments = new Map<MarketPerson, THREE.Group>();
+    let sharedPedestrianAnimations: THREE.AnimationClip[] = [];
+    let lastPedestrianDetailSync = -Infinity;
+    let lastMarketDetailSync = -Infinity;
+    const syncStreetPedestrianPool = () => {
+      const desired = new Set(pedestrians
+        .map((pedestrian, index) => ({ pedestrian, index, distanceSq: pedestrian.group.position.distanceToSquared(crowdFocus()) }))
+        .filter(({ distanceSq }) => distanceSq <= 48 ** 2)
+        .sort((a, b) => a.distanceSq - b.distanceSq)
+        .slice(0, streetHumanPool.length)
+        .map(({ index }) => index));
+      streetHumanPool.forEach((slot) => {
+        if (slot.pedestrianIndex === undefined || desired.has(slot.pedestrianIndex)) return;
+        const previous = pedestrians[slot.pedestrianIndex];
+        if (previous) {
+          delete previous.detailIndex;
+          previous.primitive.visible = true;
+          previous.group.remove(slot.model);
+        }
+        slot.model.visible = false;
+        delete slot.pedestrianIndex;
+      });
+      desired.forEach((index) => {
+        const pedestrian = pedestrians[index];
+        if (pedestrian.detailIndex !== undefined) return;
+        const slotIndex = streetHumanPool.findIndex((slot) => slot.pedestrianIndex === undefined);
+        if (slotIndex < 0) return;
+        const slot = streetHumanPool[slotIndex];
+        slot.pedestrianIndex = index;
+        pedestrian.detailIndex = slotIndex;
+        slot.model.visible = false;
+        pedestrian.group.add(slot.model);
+      });
+      lastPedestrianDetailSync = performance.now();
+    };
+    const syncMarketHumanPool = () => {
+      if (!marketHumanPool.length) return;
+      const people = [
+        ...marketActors.map((actor) => actor.person).filter((person): person is MarketPerson => !!person),
+        ...(activeBuyer ? [activeBuyer] : []),
+      ];
+      const desired = new Set(people
+        .map((person) => ({ person, distanceSq: person.group.position.distanceToSquared(crowdFocus()) }))
+        .filter(({ distanceSq }) => distanceSq <= 48 ** 2)
+        .sort((a, b) => a.distanceSq - b.distanceSq)
+        .slice(0, marketHumanPool.length)
+        .map(({ person }) => person));
+      marketHumanAssignments.forEach((character, person) => {
+        if (desired.has(person)) return;
+        person.clearDetailedCharacter(character);
+        marketHumanAssignments.delete(person);
+      });
+      const available = marketHumanPool.filter((character) =>
+        ![...marketHumanAssignments.values()].includes(character),
+      );
+      desired.forEach((person) => {
+        if (marketHumanAssignments.has(person)) return;
+        const character = available.pop();
+        if (!character) return;
+        person.setDetailedCharacter(character, sharedPedestrianAnimations);
+        marketHumanAssignments.set(person, character);
+      });
+      lastMarketDetailSync = performance.now();
+    };
+
     let walkerMixer: THREE.AnimationMixer | null = null;
     let walkerActions: { idle?: THREE.AnimationAction; walk?: THREE.AnimationAction; brisk?: THREE.AnimationAction; jog?: THREE.AnimationAction; run?: THREE.AnimationAction } = {};
     let activeWalkerAction: THREE.AnimationAction | null = null;
@@ -1084,11 +1202,13 @@ export default function GameWorld({
     let exitPending = false;
     let walkerHeading = player.rotation.y;
     let footOrbit = player.rotation.y;
+    let inspectionOrbit = Math.PI * .72;
     let inspectionTarget: { car: THREE.Group; inside: boolean } | null = null;
     inspectRef.current = (id, inside) => {
       if (!id) { finishInspection(); return; }
       const actor = marketActors.find((item) => item.vehicleId === id);
       if (!actor) return;
+      if (inspectionTarget?.car !== actor.car) inspectionOrbit = actor.car.rotation.y + Math.PI * .72;
       inspectionTarget = { car: actor.car, inside };
       activeRef.current = false;
       stopInputRef.current();
@@ -1110,6 +1230,39 @@ export default function GameWorld({
         setJourneyNotice('');
         journeyNoticeTimerRef.current = null;
       }, 2800);
+    };
+    const cloneHumanVisual = (template: THREE.Group, variation: number) => {
+      const human = SkeletonUtils.clone(template) as THREE.Group;
+      human.name = `cc0-sam-crowd-${variation}`;
+      human.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.castShadow = quality !== 'low';
+        object.receiveShadow = false;
+        const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
+        object.material = sourceMaterials.map((source) => {
+          const material = source.clone();
+          if (material instanceof THREE.MeshStandardMaterial) {
+            material.color.offsetHSL((variation % 2 ? 1 : -1) * 0.014, 0, (variation % 3 - 1) * 0.016);
+          }
+          return material;
+        });
+      });
+      return human;
+    };
+    const disposeCrowdClone = (human: THREE.Group, mixer?: THREE.AnimationMixer) => {
+      mixer?.stopAllAction();
+      mixer?.uncacheRoot(human);
+      const materials = new Set<THREE.Material>();
+      const skeletons = new Set<THREE.Skeleton>();
+      human.traverse((object) => {
+        if (object instanceof THREE.SkinnedMesh) skeletons.add(object.skeleton);
+        if (!(object instanceof THREE.Mesh)) return;
+        (Array.isArray(object.material) ? object.material : [object.material]).forEach((material) => materials.add(material));
+      });
+      skeletons.forEach((skeleton) => skeleton.dispose());
+      materials.forEach((material) => material.dispose());
+      // SkeletonUtils clones share the template's immutable geometry and maps.
+      human.removeFromParent();
     };
 
     const loadWalker = () => {
@@ -1187,9 +1340,27 @@ export default function GameWorld({
             if (/run/.test(name)) actions.run = action;
           });
           walkerActions = actions;
+          sharedPedestrianAnimations = gltf.animations;
           const initialAction = actions.idle ?? actions.walk ?? (gltf.animations[0] ? walkerMixer.clipAction(gltf.animations[0]) : undefined);
           initialAction?.play();
           activeWalkerAction = initialAction ?? null;
+          // Clone the already-normalized player visual: preserve its one-time
+          // 1.78 m scale and forward offset, never rescale or mutate the source.
+          const detailedCrowdBudget = quality === 'high' ? 4 : quality === 'medium' ? 2 : 1;
+          const crowdWalk = gltf.animations.find((clip) => /walk/i.test(clip.name)) ?? gltf.animations[0];
+          for (let index = 0; index < detailedCrowdBudget && index < pedestrians.length; index++) {
+            const model = cloneHumanVisual(visualRoot, index);
+            const mixer = new THREE.AnimationMixer(model);
+            const action = crowdWalk ? mixer.clipAction(crowdWalk) : null;
+            action?.play();
+            streetHumanPool.push({ model, mixer, action });
+          }
+          const marketDetailBudget = quality === 'high' ? 2 : 1;
+          for (let index = 0; index < marketDetailBudget; index++) {
+            marketHumanPool.push(cloneHumanVisual(visualRoot, detailedCrowdBudget + index));
+          }
+          syncStreetPedestrianPool();
+          syncMarketHumanPool();
           if (resumePose?.onFoot) {
             walker.position.set(
               clamp(resumePose.footX, -worldBounds + 2, worldBounds - 2),
@@ -1219,6 +1390,7 @@ export default function GameWorld({
       });
       return walkerLoad;
     };
+    if (activeRegion === 'city') void loadWalker().catch(() => undefined);
     const setWalkerAnimation = (moving: boolean, running: boolean) => {
       const next = !moving
         ? walkerActions.idle
@@ -1414,6 +1586,7 @@ export default function GameWorld({
     let bodyRoll = 0;
     let animationId = 0;
     let lastFrame = performance.now();
+    let visualCycleElapsedMs = 0;
     let lastRendererStatsAt = 0;
     let previousNight = false;
     let nightNow = false;
@@ -1470,7 +1643,8 @@ export default function GameWorld({
     const pointerMove = (event: PointerEvent) => {
       if (dragPointer !== event.pointerId) return;
       const delta = (event.clientX - previousPointerX) * .008;
-      if (onFootRef.current) footOrbit -= delta;
+      if (inspectionTarget) inspectionOrbit -= delta;
+      else if (onFootRef.current) footOrbit -= delta;
       else exteriorOrbit -= delta;
       previousPointerX = event.clientX;
     };
@@ -1557,6 +1731,7 @@ export default function GameWorld({
       animationId = requestAnimationFrame(tick);
       const dt = Math.min((now - lastFrame) / 1000, 0.05);
       lastFrame = now;
+      visualCycleElapsedMs += dt * 1000;
       if (cityAssetController && now - lastCityAssetFocus >= 400) {
         cityAssetController.updateFocus(player.position);
         lastCityAssetFocus = now;
@@ -1625,7 +1800,7 @@ export default function GameWorld({
         t.car.visible = trafficDistanceSquared <= qualityConfig.trafficCullRadius ** 2;
         if (!t.modelRequested && trafficDistanceSquared <= qualityConfig.trafficLoadRadius ** 2) {
           t.modelRequested = true;
-          scheduleFleetModel(t.car, t.category, t.color, {});
+          scheduleFleetModel(t.car, t.category, t.color, {}, false, t.visualProfile);
         }
         const wheels = t.car.userData.wheels as THREE.Object3D[] | undefined;
         const wheelRadius = Number(t.car.userData.wheelRadius ?? 0.35);
@@ -1646,15 +1821,14 @@ export default function GameWorld({
         }
       });
       for (const actor of marketActors) {
-        const focus = walker && onFootRef.current ? walker.position : player.position;
         const target = actor.car.position.clone().add(new THREE.Vector3(-3.1, 0, .5));
-        actor.person?.update(dt, target, focus, now / 1000);
+        actor.person?.update(dt, target, crowdFocus(), now / 1000, !inspectionTarget);
       }
       activeBuyer?.update(dt, player.position.clone().add(new THREE.Vector3(-3.1, 0, .5)),
-        walker && onFootRef.current ? walker.position : player.position, now / 1000);
+        crowdFocus(), now / 1000, !inspectionTarget);
       marketActors.forEach((actor) => {
         if (!actor) return;
-        const focus = walker && onFootRef.current ? walker.position : player.position;
+        const focus = crowdFocus();
         const distanceSquared = actor.car.position.distanceToSquared(focus);
         actor.car.visible = distanceSquared <= qualityConfig.parkedCullRadius ** 2;
         if (!actor.modelRequested && actor.car.visible) {
@@ -1852,23 +2026,34 @@ export default function GameWorld({
       }
 
       pedestrians.forEach((p, index) => {
-        if (p.group.position.distanceToSquared(player.position) > qualityConfig.pedestrianCullRadius ** 2) {
+        const focus = crowdFocus();
+        const distanceSq = p.group.position.distanceToSquared(focus);
+        if (distanceSq > qualityConfig.pedestrianCullRadius ** 2) {
           p.group.visible = false;
           return;
         }
         p.group.visible = true;
         const phase = now * 0.0004 * p.speed + p.phase;
         p.group.position.x = p.base + Math.sin(phase) * 9;
-        p.group.rotation.y = Math.cos(phase) > 0 ? Math.PI / 2 : -Math.PI / 2;
+        const heading = Math.cos(phase) > 0 ? Math.PI / 2 : -Math.PI / 2;
+        p.group.rotation.y = heading + WALKER_MODEL_FORWARD_OFFSET;
         const swing = Math.sin(now * 0.0075 * p.speed + index) * 0.55;
-        const legs = p.group.userData.legs as THREE.Object3D[];
-        const armsList = p.group.userData.arms as THREE.Object3D[];
-        legs[0].rotation.x = swing;
-        legs[1].rotation.x = -swing;
-        armsList[0].rotation.x = -swing * 0.8;
-        armsList[1].rotation.x = swing * 0.8;
-        p.group.position.y = 0.2 + Math.abs(Math.sin(now * 0.0075 * p.speed + index)) * 0.025;
+        const slot = p.detailIndex === undefined ? undefined : streetHumanPool[p.detailIndex];
+        const closeHuman = !!slot && distanceSq < 30 ** 2;
+        p.primitive.visible = !closeHuman;
+        if (slot) slot.model.visible = closeHuman;
+        if (closeHuman) slot?.mixer.update(dt);
+        const legs = p.primitive.userData.legs as THREE.Object3D[];
+        const armsList = p.primitive.userData.arms as THREE.Object3D[];
+        legs[0].rotation.x = closeHuman ? 0 : swing;
+        legs[1].rotation.x = closeHuman ? 0 : -swing;
+        armsList[0].rotation.x = closeHuman ? 0 : -swing * 0.8;
+        armsList[1].rotation.x = closeHuman ? 0 : swing * 0.8;
+        p.group.position.y = elevationAt(p.group.position.x, p.group.position.z);
+        p.primitive.position.y = -0.14 + (closeHuman ? 0 : Math.abs(Math.sin(now * 0.0075 * p.speed + index)) * 0.012);
       });
+      if (now - lastPedestrianDetailSync > 900) syncStreetPedestrianPool();
+      if (now - lastMarketDetailSync > 900) syncMarketHumanPool();
       trees.forEach((tree, index) => {
         tree.rotation.z = Math.sin(now * 0.0009 + index) * 0.012;
         tree.rotation.x = Math.cos(now * 0.0007 + index * 1.7) * 0.01;
@@ -1906,28 +2091,27 @@ export default function GameWorld({
       const headlightMaterial = player.userData.lamp as THREE.MeshStandardMaterial | null;
       if (headlightMaterial?.emissive) headlightMaterial.emissiveIntensity = nightNow ? 2.4 : 0.2;
 
-      const visualPhase = Math.PI + ((now % 150_000) / 150_000) * Math.PI * 2;
-      const daylight = clamp((Math.sin(visualPhase - Math.PI / 2) + 0.08) * 0.95, 0.035, 1);
+      const dayCycleDurationMs = 18 * 60 * 1000;
+      const visualPhase = Math.PI + ((visualCycleElapsedMs % dayCycleDurationMs) / dayCycleDurationMs) * Math.PI * 2;
+      const daylight = clamp((Math.sin(visualPhase - Math.PI / 2) + 0.08) * 0.95, 0.08, 1);
+      const atmosphereDay = THREE.MathUtils.smoothstep(daylight, 0.08, 0.62);
       nightNow = daylight < 0.22;
       if (now - lastSkyUpdate > 3_000) {
         skyDome.update(daylight, preferences.weather, visualPhase);
         lastSkyUpdate = now;
       }
       sun.position.copy(player.position).add(new THREE.Vector3(Math.cos(visualPhase) * 52, 12 + daylight * 62, Math.sin(visualPhase) * 44));
-      sun.intensity = (0.12 + daylight * 3.05) * (preferences.weather === 'cloudy' ? 0.66 : preferences.weather === 'fog' ? 0.72 : 1);
-      sun.color.set(nightNow ? '#9fb4e0' : '#ffe9c4');
-       scene.background = new THREE.Color(
-         nightNow
-           ? '#202c3b'
-           : isCityEnvironment
-             ? preferences.weather === 'cloudy' ? '#a7bac2' : '#b3d2e1'
-             : preferences.weather === 'cloudy' ? '#a4a99f' : '#d9d5c4',
-       );
-       (scene.fog as THREE.Fog).color.set(
-         preferences.weather === 'fog'
-           ? isCityEnvironment ? '#acbbc0' : '#a9b1ad'
-           : nightNow ? '#2a354b' : isCityEnvironment ? '#b9d0d9' : '#d9d5c4',
-       );
+      const weatherLight = preferences.weather === 'cloudy' ? 0.68 : preferences.weather === 'fog' ? 0.74 : preferences.weather === 'rain' ? 0.82 : 1;
+      sun.intensity = (0.34 + daylight * 2.65) * weatherLight;
+      sun.color.copy(nightSunColor).lerp(daySunColor, atmosphereDay);
+      hemisphere.color.copy(nightAmbientColor).lerp(dayAmbientColor, atmosphereDay);
+      hemisphere.groundColor.copy(nightGroundColor).lerp(dayGroundColor, atmosphereDay);
+      hemisphere.intensity = 0.68 + daylight * 0.55;
+      liveSkyColor.copy(nightSkyColor).lerp(daySkyColor, atmosphereDay);
+      scene.background = liveSkyColor;
+      liveFogColor.copy(nightFogColor).lerp(dayFogColor, atmosphereDay);
+      (scene.fog as THREE.Fog).color.copy(liveFogColor);
+      if (scene.environment) scene.environmentIntensity = 0.28 + daylight * 0.34;
       if (headlightSpot) headlightSpot.intensity = nightNow ? 120 : 0;
       if (rainPoints && rainPositions) {
         rainPoints.position.set(player.position.x, player.position.y, player.position.z);
@@ -1955,7 +2139,6 @@ export default function GameWorld({
         });
       }
       if (nightNow !== previousNight) {
-        if (scene.environment) scene.environmentIntensity = nightNow ? 0.22 : 0.52;
         scene.traverse((object) => {
           if (!(object instanceof THREE.Mesh)) return;
           const materials = Array.isArray(object.material) ? object.material : [object.material];
@@ -2018,7 +2201,7 @@ export default function GameWorld({
         const anchor = eye ? new THREE.Vector3(...eye) : undefined;
         const offset = inspectionTarget.inside
           ? (anchor?.clone() ?? new THREE.Vector3(-.38, 1.12, -.1))
-          : new THREE.Vector3(Math.sin(footOrbit) * 5.5, 2.5, Math.cos(footOrbit) * 5.5);
+          : new THREE.Vector3(Math.sin(inspectionOrbit) * 5.5, 2.5, Math.cos(inspectionOrbit) * 5.5);
         if (inspectionTarget.inside) offset.applyAxisAngle(yAxis, car.rotation.y);
         camera.position.copy(car.position).add(offset);
         lookTarget.copy(car.position).add(inspectionTarget.inside
@@ -2092,6 +2275,9 @@ export default function GameWorld({
       syncMarketDisplaysRef.current = () => {};
       activeBuyer?.dispose();
       marketActors.forEach((actor) => actor.person?.dispose());
+      marketHumanAssignments.clear();
+      streetHumanPool.forEach(({ model, mixer }) => disposeCrowdClone(model, mixer));
+      marketHumanPool.forEach((model) => disposeCrowdClone(model));
       teleportMarketRef.current = () => {};
       inspectRef.current = () => {};
       setInspection(false);
@@ -2107,6 +2293,7 @@ export default function GameWorld({
           if (
             !object.userData.fleetSharedGeometry &&
             !object.userData.citySharedGeometry &&
+            !object.geometry.userData.citySharedGeometry &&
             !isSharedVehicleGeometry(object.geometry)
           ) object.geometry.dispose();
           const materials = Array.isArray(object.material)
@@ -2637,12 +2824,12 @@ export default function GameWorld({
           {journeyNotice}
         </div>
       )}
-      {onFoot && vehicleNearby && (
+      {onFoot && vehicleNearby && !inspection && (
         <div className="nearby-vehicle-hint" role="status">{nearbyOwnedCar?.name} · Araca Bin (F)</div>
       )}
       {inspection && (
         <section className="world-inspection-toolbar" aria-label="Araç inceleme">
-          <span>ARAÇ İNCELEME · Dış görünümde fareyi sürükleyerek dön</span>
+          <span>ARAÇ İNCELEME · Dış görünümde sürükleyerek döndür</span>
           <button onClick={() => inspectRef.current(nearbyMarketCar?.id ?? '', false)}>DIŞ GÖRÜNÜM</button>
           <button onClick={() => inspectRef.current(nearbyMarketCar?.id ?? '', true)}>KOKPİT</button>
           <button onClick={() => inspectRef.current('', false)} data-testid="button-close-inspection">İNCELEMEYİ BİTİR</button>

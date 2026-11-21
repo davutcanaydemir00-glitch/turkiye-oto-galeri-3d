@@ -74,6 +74,17 @@ function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuild
   const roofs: THREE.Matrix4[] = [];
   const roofColors: THREE.Color[] = [];
   const windows: THREE.Matrix4[] = [];
+  const windowFrames: THREE.Matrix4[] = [];
+  const entryDoors: THREE.Matrix4[] = [];
+  const balconies: THREE.Matrix4[] = [];
+  const balconyRails: THREE.Matrix4[] = [];
+  const baseBands: THREE.Matrix4[] = [];
+  const shopWindows: THREE.Matrix4[] = [];
+  const shopSigns: THREE.Matrix4[] = [];
+  const shopAwnings: THREE.Matrix4[] = [];
+  const shopSignColors: THREE.Color[] = [];
+  const shopAwningColors: THREE.Color[] = [];
+  const shopTones = ['#315e5b', '#a85c46', '#d3ad67', '#526d76'];
   const colors = ['#cabb9d', '#d6cdb8', '#b7b8aa', '#bca18d', '#aab5b2', '#d0c4ad', '#b6aa99'];
   const windowQ = new THREE.Quaternion();
   const buildingScale = new THREE.Vector3();
@@ -119,11 +130,39 @@ function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuild
         roofColors.push(new THREE.Color('#6d6258'));
         const front = z + depth / 2 + 0.08;
         const floors = Math.max(2, Math.floor(height / 3.5));
+        pos.set(x, 0.52, front - 0.015);
+        baseBands.push(m.compose(pos.clone(), new THREE.Quaternion(), new THREE.Vector3(width + 0.12, 0.32, 0.12)));
         for (let floor = 0; floor < floors; floor++) {
           for (let column = 0; column < 2; column++) {
-            pos.set(x + (column ? 1 : -1) * width * 0.22, 1.8 + floor * 3.4, front);
+            const windowX = x + (column ? 1 : -1) * width * 0.22;
+            const windowY = 1.8 + floor * 3.4;
+            pos.set(windowX, windowY, front - 0.035);
+            windowFrames.push(m.compose(pos.clone(), windowQ, new THREE.Vector3(1.5, 1.43, 0.1)));
+            pos.set(windowX, windowY, front);
             windows.push(m.compose(pos.clone(), windowQ, new THREE.Vector3(1.2, 1.15, 0.08)));
           }
+        }
+        // A recessed street door and one projecting iron balcony give the
+        // repeated block shells proper eye-level depth without changing plots.
+        pos.set(x - width * 0.24, 1.35, front + 0.025);
+        entryDoors.push(m.compose(pos.clone(), windowQ, new THREE.Vector3(0.88, 2.45, 0.08)));
+        const balconyFloor = Math.max(1, Math.floor(floors / 2));
+        const balconyY = 1.8 + balconyFloor * 3.4 - 0.57;
+        pos.set(x, balconyY, front + 0.34);
+        balconies.push(m.compose(pos.clone(), windowQ, new THREE.Vector3(width * 0.58, 0.16, 0.72)));
+        pos.set(x, balconyY + 0.56, front + 0.68);
+        balconyRails.push(m.compose(pos.clone(), windowQ, new THREE.Vector3(width * 0.58, 0.075, 0.075)));
+        if ((footprintIndex + parcel) % 5 === 0) {
+          const shopWidth = Math.min(width * 0.32, 2.5);
+          pos.set(x + width * 0.22, 1.48, front + 0.035);
+          shopWindows.push(m.compose(pos.clone(), windowQ, new THREE.Vector3(shopWidth, 2.05, 0.1)));
+          const tone = new THREE.Color(shopTones[Math.floor(seeded(footprintIndex + parcel * 17 + 8) * shopTones.length)]);
+          pos.set(x, 3.08, front + 0.08);
+          shopSigns.push(m.compose(pos.clone(), windowQ, new THREE.Vector3(Math.min(width * 0.72, 7.5), 0.56, 0.18)));
+          shopSignColors.push(tone);
+          pos.set(x, 2.72, front + 0.49);
+          shopAwnings.push(m.compose(pos.clone(), windowQ, new THREE.Vector3(Math.min(width * 0.78, 8), 0.14, 0.82)));
+          shopAwningColors.push(tone.clone().multiplyScalar(1.12));
         }
         obstacles.push(new THREE.Box3(
           new THREE.Vector3(x - width / 2 - 0.35, 0, z - depth / 2 - 0.35),
@@ -133,9 +172,29 @@ function addUrbanGrid(scene: THREE.Scene, obstacles: THREE.Box3[], authoredBuild
       }
     }
   }
-  instanced(scene, bodyGeo, bodyMat, bodies, bodyColors);
-  instanced(scene, bodyGeo, roofMat, roofs, roofColors);
-  instanced(scene, new THREE.BoxGeometry(1, 1, 1), windowMat, windows);
+  const bodiesMesh = instanced(scene, bodyGeo, bodyMat, bodies, bodyColors);
+  const roofsMesh = instanced(scene, bodyGeo, roofMat, roofs, roofColors);
+  bodiesMesh.castShadow = true;
+  roofsMesh.castShadow = true;
+  const detailGeo = new THREE.BoxGeometry(1, 1, 1);
+  const frameMaterial = new THREE.MeshStandardMaterial({ color: '#d9cbb0', roughness: 0.86 });
+  const doorMaterial = new THREE.MeshStandardMaterial({ color: '#55473c', roughness: 0.72 });
+  const balconyMaterial = new THREE.MeshStandardMaterial({ color: '#817d72', roughness: 0.88 });
+  const railMaterial = new THREE.MeshStandardMaterial({ color: '#414a49', roughness: 0.52, metalness: 0.55 });
+  const plinthMaterial = new THREE.MeshStandardMaterial({ color: '#8c8272', roughness: 0.9 });
+  const storefrontGlassMaterial = new THREE.MeshStandardMaterial({ color: '#253b42', roughness: 0.3, metalness: 0.18 });
+  const shopSignMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72, vertexColors: true });
+  const shopAwningMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82, vertexColors: true });
+  const framesMesh = instanced(scene, detailGeo, frameMaterial, windowFrames);
+  framesMesh.castShadow = true;
+  instanced(scene, detailGeo, windowMat, windows);
+  instanced(scene, detailGeo, doorMaterial, entryDoors);
+  instanced(scene, detailGeo, balconyMaterial, balconies).castShadow = true;
+  instanced(scene, detailGeo, railMaterial, balconyRails).castShadow = true;
+  instanced(scene, detailGeo, plinthMaterial, baseBands);
+  instanced(scene, detailGeo, storefrontGlassMaterial, shopWindows);
+  instanced(scene, detailGeo, shopSignMaterial, shopSigns, shopSignColors);
+  instanced(scene, detailGeo, shopAwningMaterial, shopAwnings, shopAwningColors).castShadow = true;
 }
 
 function addCoast(scene: THREE.Scene) {

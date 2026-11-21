@@ -4,6 +4,7 @@ import { serveGameAsset } from "../lib/game-assets";
 const vehicleIds = new Set([
   "sedan", "hatch", "suv", "pickup", "van", "classic", "sport", "hypercar",
   "passenger-van", "pickup-covered",
+  "estate", "coupe", "jdm", "grand-tourer", "compact-suv",
 ]);
 const router: IRouter = Router();
 

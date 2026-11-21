@@ -35,6 +35,11 @@ const models = {
   "vehicle-pickup-covered": ["crew-cab-pickup-with-tonneau-cover-059c14f0", "Covered pickup"],
   "vehicle-sport": ["generic-mid-engine-supercar-73f252c5", "Detailed mid-engine sports coupe"],
   "vehicle-hypercar": ["generic-mid-engine-supercar-73f252c5", "Detailed mid-engine sports coupe"],
+  "vehicle-estate": ["generic-station-wagon-estate-car-dec07098", "Detailed five-door estate"],
+  "vehicle-coupe": ["generic-two-door-coupe-f57c8670", "Detailed two-door coupe"],
+  "vehicle-jdm": ["generic-1990s-japanese-style-sports-coupe-ace64592", "Detailed 1990s sports coupe"],
+  "vehicle-grand-tourer": ["generic-front-engine-grand-tourer-coupe-9a08f635", "Detailed front-engine grand tourer"],
+  "vehicle-compact-suv": ["generic-compact-suv-9f157ee5", "Detailed compact SUV"],
   "city-garage": ["garage-with-apartment-above-60d5222c", "Garage and apartment building"],
   "city-villa": ["mediterranean-villa-3d-model-4658fb1b", "Detailed Mediterranean villa"],
   "city-retail": ["supermarket-building-52b858d3", "Glazed retail building"],
@@ -79,7 +84,7 @@ async function main() {
     if (id.startsWith("vehicle-")) entries.push({ id: id.replace("vehicle-", "preview-"), title: `${title} source preview`, sourcePage, sourceUrl: `https://www.innerscene.com/api/library/${slug}/preview`, contentType: "image/jpeg", ext: "jpg", license: "CC0-1.0" });
   }
   for (const [prefix, polyId] of [["pavement", "pavement_02"], ["concrete", "concrete_wall_006"], ["brick", "red_brick_03"], ["asphalt", "asphalt_02"]]) {
-    if (only && !only.startsWith(`${prefix}-`)) continue;
+    if (only && !only.split(",").some(id => id.startsWith(`${prefix}-`))) continue;
     const response = await fetch(`https://api.polyhaven.com/files/${polyId}`);
     if (!response.ok) throw new Error(`PBR source metadata unavailable: ${polyId}`);
     const metadata = await response.json();
@@ -99,7 +104,9 @@ async function main() {
     contentType: "application/octet-stream", sourcePage: "https://polyhaven.com/a/potsdamer_platz",
     sourceUrl: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/potsdamer_platz_1k.hdr",
   });
-  const selectedEntries = only ? entries.filter(entry => entry.id === only) : entries;
+  const requestedIds = only ? new Set(only.split(",")) : null;
+  const selectedEntries = requestedIds ? entries.filter(entry => requestedIds.has(entry.id)) : entries;
+  if (requestedIds && selectedEntries.length !== requestedIds.size) throw new Error("An asset is missing from the approved import allowlist");
   if (!selectedEntries.length) throw new Error("Requested asset is not on the approved import allowlist");
   const manifest = { ...previousManifest };
   let cursor = 0;

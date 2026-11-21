@@ -272,6 +272,58 @@
     "sourceSha256": "daa9f0970594d3e0e56c31d5535d1e56420e8e3aeb2903f7ec7839d9fef891db",
     "processing": "Original source bytes."
   },
+  "preview-compact-suv": {
+    "id": "preview-compact-suv",
+    "title": "Detailed compact SUV source preview",
+    "objectKey": "android-street/assets/4e87ec646f562d78188f30a954a36913204b2f4a72ce208dc4893d971da8399e.jpg",
+    "sha256": "4e87ec646f562d78188f30a954a36913204b2f4a72ce208dc4893d971da8399e",
+    "byteSize": 28207,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-compact-suv-9f157ee5/preview",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-compact-suv-9f157ee5",
+    "license": "CC0-1.0",
+    "sourceSha256": "4e87ec646f562d78188f30a954a36913204b2f4a72ce208dc4893d971da8399e",
+    "processing": "Original source bytes."
+  },
+  "preview-coupe": {
+    "id": "preview-coupe",
+    "title": "Detailed two-door coupe source preview",
+    "objectKey": "android-street/assets/bced96c33ffd85f4ce139506386f5a32a8841f9969c5f801f25b47e9161eaf31.jpg",
+    "sha256": "bced96c33ffd85f4ce139506386f5a32a8841f9969c5f801f25b47e9161eaf31",
+    "byteSize": 23462,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-two-door-coupe-f57c8670/preview",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-two-door-coupe-f57c8670",
+    "license": "CC0-1.0",
+    "sourceSha256": "bced96c33ffd85f4ce139506386f5a32a8841f9969c5f801f25b47e9161eaf31",
+    "processing": "Original source bytes."
+  },
+  "preview-estate": {
+    "id": "preview-estate",
+    "title": "Detailed five-door estate source preview",
+    "objectKey": "android-street/assets/f228cb1a40261e7596b7908031ac6d60b549b01942af346e6c5c8edb30ba331e.jpg",
+    "sha256": "f228cb1a40261e7596b7908031ac6d60b549b01942af346e6c5c8edb30ba331e",
+    "byteSize": 24720,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-station-wagon-estate-car-dec07098/preview",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-station-wagon-estate-car-dec07098",
+    "license": "CC0-1.0",
+    "sourceSha256": "f228cb1a40261e7596b7908031ac6d60b549b01942af346e6c5c8edb30ba331e",
+    "processing": "Original source bytes."
+  },
+  "preview-grand-tourer": {
+    "id": "preview-grand-tourer",
+    "title": "Detailed front-engine grand tourer source preview",
+    "objectKey": "android-street/assets/222d087d74cf372ec81b100a315a150336f3f86e409e294bd8d1670a625b75c4.jpg",
+    "sha256": "222d087d74cf372ec81b100a315a150336f3f86e409e294bd8d1670a625b75c4",
+    "byteSize": 25820,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-front-engine-grand-tourer-coupe-9a08f635/preview",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-front-engine-grand-tourer-coupe-9a08f635",
+    "license": "CC0-1.0",
+    "sourceSha256": "222d087d74cf372ec81b100a315a150336f3f86e409e294bd8d1670a625b75c4",
+    "processing": "Original source bytes."
+  },
   "preview-hatch": {
     "id": "preview-hatch",
     "title": "Detailed compact hatchback source preview",
@@ -296,6 +348,19 @@
     "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-mid-engine-supercar-73f252c5",
     "license": "CC0-1.0",
     "sourceSha256": "c166f2a055a19bd5ebc282eb68b3b7d222cd402cc1e37372e7967980ada1389e",
+    "processing": "Original source bytes."
+  },
+  "preview-jdm": {
+    "id": "preview-jdm",
+    "title": "Detailed 1990s sports coupe source preview",
+    "objectKey": "android-street/assets/824da895a80169a9fe56318d020975bda64a70be4c8a6fbb3ae09051cf1c8778.jpg",
+    "sha256": "824da895a80169a9fe56318d020975bda64a70be4c8a6fbb3ae09051cf1c8778",
+    "byteSize": 24797,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-1990s-japanese-style-sports-coupe-ace64592/preview",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-1990s-japanese-style-sports-coupe-ace64592",
+    "license": "CC0-1.0",
+    "sourceSha256": "824da895a80169a9fe56318d020975bda64a70be4c8a6fbb3ae09051cf1c8778",
     "processing": "Original source bytes."
   },
   "preview-passenger-van": {
@@ -402,6 +467,58 @@
     "sourceSha256": "187c9935c40f952837fe2d98200b390415e695196d7b1280c9ec3ebb1bf4961b",
     "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "vehicle-compact-suv": {
+    "id": "vehicle-compact-suv",
+    "title": "Detailed compact SUV",
+    "objectKey": "android-street/assets/0595afaa01d323dc3f1f4e10b231ac9ec663f4fe53b8225c54b5786111927587.glb",
+    "sha256": "0595afaa01d323dc3f1f4e10b231ac9ec663f4fe53b8225c54b5786111927587",
+    "byteSize": 4348568,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-compact-suv-9f157ee5/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-compact-suv-9f157ee5",
+    "license": "CC0-1.0",
+    "sourceSha256": "fd08e2f12559e0c49b65a79e8c9fb3d3811b2109475c219af48a9be466612d3b",
+    "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-coupe": {
+    "id": "vehicle-coupe",
+    "title": "Detailed two-door coupe",
+    "objectKey": "android-street/assets/db7dcdb8efe0bf46fc1f271272ba8f4a2671b3881d87e87320fac08fffa93636.glb",
+    "sha256": "db7dcdb8efe0bf46fc1f271272ba8f4a2671b3881d87e87320fac08fffa93636",
+    "byteSize": 3905976,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-two-door-coupe-f57c8670/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-two-door-coupe-f57c8670",
+    "license": "CC0-1.0",
+    "sourceSha256": "aea44297251aea187a85c21bd46d214d7b9deb90c1d62475e8e1ee86b4dd5177",
+    "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-estate": {
+    "id": "vehicle-estate",
+    "title": "Detailed five-door estate",
+    "objectKey": "android-street/assets/c6271adff4fdf3ab107b3c2ea6203eccb79f7ead7b2f7adaebe91e2415f51d0c.glb",
+    "sha256": "c6271adff4fdf3ab107b3c2ea6203eccb79f7ead7b2f7adaebe91e2415f51d0c",
+    "byteSize": 4304820,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-station-wagon-estate-car-dec07098/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-station-wagon-estate-car-dec07098",
+    "license": "CC0-1.0",
+    "sourceSha256": "328569d63f6f506436e565d3f4b50353e6aeaeace43d61751929b36b7cc0bc6c",
+    "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-grand-tourer": {
+    "id": "vehicle-grand-tourer",
+    "title": "Detailed front-engine grand tourer",
+    "objectKey": "android-street/assets/923b5a1533863a069de41e004c4fb71cbd4c1cbb891be1fff281d04ee234ed8c.glb",
+    "sha256": "923b5a1533863a069de41e004c4fb71cbd4c1cbb891be1fff281d04ee234ed8c",
+    "byteSize": 3911600,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-front-engine-grand-tourer-coupe-9a08f635/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-front-engine-grand-tourer-coupe-9a08f635",
+    "license": "CC0-1.0",
+    "sourceSha256": "a84c0b8a02bd299fd21b2fccbbd2f953c567b591e74f5b7721c5bd51da6d077b",
+    "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "vehicle-hatch": {
     "id": "vehicle-hatch",
     "title": "Detailed compact hatchback",
@@ -426,6 +543,19 @@
     "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-mid-engine-supercar-73f252c5",
     "license": "CC0-1.0",
     "sourceSha256": "ad0fd94845edb9af474407fe08fb379b624c56ec4d4b4ad6b47822b65c6f8903",
+    "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-jdm": {
+    "id": "vehicle-jdm",
+    "title": "Detailed 1990s sports coupe",
+    "objectKey": "android-street/assets/377ef65520523985f4c2d92b660bb4c49c094d371866e2633fe6f9247cc970a5.glb",
+    "sha256": "377ef65520523985f4c2d92b660bb4c49c094d371866e2633fe6f9247cc970a5",
+    "byteSize": 3947912,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/generic-1990s-japanese-style-sports-coupe-ace64592/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/generic-1990s-japanese-style-sports-coupe-ace64592",
+    "license": "CC0-1.0",
+    "sourceSha256": "ea9818049852d191e795d8bc999e2e911df696c47a846418a6497d59fbb3c29f",
     "processing": "Original geometry, UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "vehicle-passenger-van": {

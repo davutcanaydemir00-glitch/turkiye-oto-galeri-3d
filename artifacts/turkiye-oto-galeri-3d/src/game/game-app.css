@@ -3,9 +3,14 @@
 .world-trading-card input { width: 126px; border: 1px solid #6c827c; border-radius: 4px; background: #122623; color: white; padding: 8px; }
 .world-trading-card > small { flex-basis: 100%; color: #d8dfdb; }
 .world-trading-card button { min-height: 36px; white-space: normal; }
-.world-inspection-toolbar { position: absolute; z-index: 12; top: 115px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 12px; background: #10272eef; color: #fff; border: 1px solid #8a9a92; border-radius: 8px; max-width: 90%; }
+.world-inspection-toolbar { position: absolute; z-index: 12; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 10px; background: #10272eef; color: #fff; border: 1px solid #8a9a92; border-radius: 8px; width: max-content; max-width: calc(100% - 32px); pointer-events: auto; }
 .world-inspection-toolbar span { width: 100%; text-align: center; font-size: 11px; }
 .world-inspection-toolbar button { background: #d9bc78; color: #172c28; border: 0; border-radius: 4px; padding: 9px 12px; font-size: 10px; font-weight: 700; }
+@media (max-height: 600px) {
+  .world-inspection-toolbar { top: 54px; bottom: auto; padding: 6px; }
+  .world-inspection-toolbar span { display: none; }
+  .world-inspection-toolbar button { min-height: 36px; }
+}
 @media (max-width: 640px) { .market-proximity-card.world-trading-card { width: calc(100vw - 145px); max-height: 47vh; left: 65px; right: auto; transform: none; } }
 .game-app {
   min-height: 100dvh;

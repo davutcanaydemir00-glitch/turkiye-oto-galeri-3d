@@ -14,6 +14,11 @@ import { isNearUniformRgba } from './paintPixels.js';
 export type { FleetAssetId } from './fleetProfiles';
 
 const targetLengths: Record<FleetAssetId, number> = {
+  estate: 4.791,
+  coupe: 4.543,
+  jdm: 4.493,
+  'grand-tourer': 4.84,
+  'compact-suv': 4.493,
   sedan: 4.55,
   hatch: 4.05,
   suv: 4.65,
@@ -35,6 +40,11 @@ export function getFleetAssetId(category: VehicleClass) {
 
 export function getFleetAssetLabel(id: FleetAssetId) {
   const labels: Record<FleetAssetId, string> = {
+    estate: 'Innerscene station wagon',
+    coupe: 'Innerscene iki kapılı coupe',
+    jdm: 'Innerscene 90’lar Japon tarzı spor coupe',
+    'grand-tourer': 'Innerscene önden motorlu GT',
+    'compact-suv': 'Innerscene kompakt SUV',
     sedan: 'Innerscene dört kapılı sedan',
     hatch: 'Innerscene beş kapılı kompakt',
     suv: 'Innerscene crossover SUV',
@@ -106,6 +116,7 @@ export type FleetInstance = THREE.Group & {
 export const FLEET_ASSET_IDS: FleetAssetId[] = [
   'sedan', 'hatch', 'suv', 'pickup', 'van', 'classic', 'sport',
   'hypercar', 'passenger-van', 'pickup-covered',
+  'estate', 'coupe', 'jdm', 'grand-tourer', 'compact-suv',
 ];
 
 type MeshRecord = {
@@ -404,8 +415,12 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
         material.transparent = true;
         material.opacity = .72;
         material.depthWrite = false;
-        material.roughness = Math.max(.1, material.roughness);
-        material.metalness = .08;
+        // Transmission is disabled for a mobile fleet. Its original near-white
+        // base must therefore be tinted too, otherwise every window turns into
+        // an opaque-looking white panel instead of automotive glazing.
+        material.color.set('#263b45');
+        material.roughness = THREE.MathUtils.clamp(material.roughness, .1, .22);
+        material.metalness = .16;
         material.envMapIntensity = 1.2;
       }
       if (/rubber|tire|tyre/i.test(material.name)) {

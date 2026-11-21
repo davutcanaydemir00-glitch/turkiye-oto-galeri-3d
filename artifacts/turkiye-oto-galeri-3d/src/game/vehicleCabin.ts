@@ -32,6 +32,11 @@ type CabinSpec = {
 };
 
 const SPECS: Record<FleetAssetId, CabinSpec> = {
+  estate: { halfWidth: 0.7, z: [-1.1, 1.25], ceiling: 1.38, canopyY: 1.38, eye: [-0.33, 1.13, -0.66], steering: [-0.34, 0.78, -0.62], dashboard: [0, 0.71, -0.76], frontSeatZ: -0.03, rearSeatZ: 0.76, seats: 4 },
+  coupe: { halfWidth: 0.68, z: [-0.92, 0.96], ceiling: 1.18, canopyY: 1.18, eye: [-0.32, 1, -0.45], steering: [-0.34, 0.7, -0.43], dashboard: [0, 0.64, -0.59], frontSeatZ: 0.09, rearSeatZ: 0.68, seats: 2 },
+  jdm: { halfWidth: 0.66, z: [-0.87, 0.98], ceiling: 1.12, canopyY: 1.12, eye: [-0.32, 0.96, -0.43], steering: [-0.34, 0.68, -0.42], dashboard: [0, 0.62, -0.57], frontSeatZ: 0.1, rearSeatZ: 0.65, seats: 2 },
+  'grand-tourer': { halfWidth: 0.71, z: [-0.75, 1.15], ceiling: 1.17, canopyY: 1.17, eye: [-0.34, 1, -0.29], steering: [-0.35, 0.7, -0.29], dashboard: [0, 0.64, -0.46], frontSeatZ: 0.22, rearSeatZ: 0.8, seats: 2 },
+  'compact-suv': { halfWidth: 0.7, z: [-1.08, 1.06], ceiling: 1.53, canopyY: 1.53, eye: [-0.33, 1.24, -0.62], steering: [-0.35, 0.83, -0.6], dashboard: [0, 0.76, -0.75], frontSeatZ: -0.01, rearSeatZ: 0.73, seats: 4 },
   sedan: { halfWidth: 0.69, z: [-1.08, 1.05], ceiling: 1.36, canopyY: 1.36, eye: [-0.32, 1.12, -0.69], steering: [-0.34, 0.78, -0.64], dashboard: [0, 0.72, -0.78], frontSeatZ: -0.06, rearSeatZ: 0.72, seats: 4 },
   hatch: { halfWidth: 0.65, z: [-0.94, 0.94], ceiling: 1.28, canopyY: 1.28, eye: [-0.3, 1.04, -0.58], steering: [-0.32, 0.73, -0.55], dashboard: [0, 0.67, -0.67], frontSeatZ: 0.01, rearSeatZ: 0.62, seats: 4 },
   suv: { halfWidth: 0.72, z: [-1.12, 1.13], ceiling: 1.58, canopyY: 1.58, eye: [-0.34, 1.25, -0.72], steering: [-0.36, 0.82, -0.68], dashboard: [0, 0.76, -0.83], frontSeatZ: -0.04, rearSeatZ: 0.78, seats: 4 },

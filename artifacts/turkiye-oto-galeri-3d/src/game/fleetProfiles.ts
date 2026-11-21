@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { VehicleVisualProfile } from './types';
 
-export type FleetAssetId = 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered';
+export type FleetAssetId = 'sedan' | 'hatch' | 'suv' | 'pickup' | 'van' | 'classic' | 'sport' | 'hypercar' | 'passenger-van' | 'pickup-covered' | 'estate' | 'coupe' | 'jdm' | 'grand-tourer' | 'compact-suv';
 type TrimKit = 'stock' | 'street' | 'touring' | 'offroad' | 'work' | 'covered' | 'chrome' | 'restomod' | 'track' | 'passenger';
 
 type FleetProfile = {
@@ -12,6 +12,16 @@ type FleetProfile = {
 };
 
 const profiles: Record<VehicleVisualProfile, FleetProfile> = {
+  'estate-stock': { assetId: 'estate', trimLabel: 'Station wagon · beş kapılı', kit: 'stock', wheelScale: 1 },
+  'estate-touring': { assetId: 'estate', trimLabel: 'Station Touring · tavan taşıyıcı', kit: 'touring', wheelScale: 1.01 },
+  'coupe-stock': { assetId: 'coupe', trimLabel: 'Coupe · iki kapılı', kit: 'stock', wheelScale: 1 },
+  'coupe-sport': { assetId: 'coupe', trimLabel: 'Coupe S · spor etek', kit: 'street', wheelScale: 1.025 },
+  'jdm-stock': { assetId: 'jdm', trimLabel: '90’lar spor coupe · orijinal', kit: 'stock', wheelScale: 1 },
+  'jdm-track': { assetId: 'jdm', trimLabel: '90’lar spor coupe · pist', kit: 'track', wheelScale: 1.025 },
+  'grand-tourer-stock': { assetId: 'grand-tourer', trimLabel: 'Grand Tourer · uzun kaput', kit: 'stock', wheelScale: 1 },
+  'grand-tourer-sport': { assetId: 'grand-tourer', trimLabel: 'Grand Tourer S · spor etek', kit: 'street', wheelScale: 1.02 },
+  'compact-suv-stock': { assetId: 'compact-suv', trimLabel: 'Kompakt SUV · şehir', kit: 'stock', wheelScale: 1 },
+  'compact-suv-adventure': { assetId: 'compact-suv', trimLabel: 'Kompakt SUV · arazi paketi', kit: 'offroad', wheelScale: 1.035 },
   'hatch-city': { assetId: 'hatch', trimLabel: 'Şehir paketi', kit: 'stock', wheelScale: 1 },
   'hatch-sport': { assetId: 'hatch', trimLabel: 'S Sport · etek ve ön lip', kit: 'street', wheelScale: 1.025 },
   'hatch-touring': { assetId: 'hatch', trimLabel: 'Touring · tavan taşıyıcı', kit: 'touring', wheelScale: 1.015 },
@@ -45,6 +55,11 @@ export function getFleetProfile(profile: VehicleVisualProfile): FleetProfile {
 }
 
 const defaultProfileByAsset: Record<FleetAssetId, VehicleVisualProfile> = {
+  estate: 'estate-stock',
+  coupe: 'coupe-stock',
+  jdm: 'jdm-stock',
+  'grand-tourer': 'grand-tourer-stock',
+  'compact-suv': 'compact-suv-stock',
   sedan: 'sedan-stock',
   hatch: 'hatch-city',
   suv: 'suv-stock',
@@ -64,6 +79,11 @@ export function getDefaultFleetProfile(assetId: FleetAssetId) {
 export function getFleetProfileLabel(profile: VehicleVisualProfile) {
   const entry = profiles[profile];
   const baseLabels: Record<FleetAssetId, string> = {
+    estate: 'Innerscene station wagon',
+    coupe: 'Innerscene iki kapılı coupe',
+    jdm: 'Innerscene 90’lar Japon tarzı spor coupe',
+    'grand-tourer': 'Innerscene önden motorlu GT',
+    'compact-suv': 'Innerscene kompakt SUV',
     sedan: 'Innerscene dört kapılı sedan',
     hatch: 'Innerscene beş kapılı kompakt',
     suv: 'Innerscene crossover SUV',

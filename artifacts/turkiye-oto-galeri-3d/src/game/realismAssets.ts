@@ -29,6 +29,19 @@ export const REALISM_ASSETS = {
 } as const;
 
 export const ASSET_CREDITS = [
+  ...[
+    ['Station wagon / estate', 'generic-station-wagon-estate-car-dec07098'],
+    ['İki kapılı coupe', 'generic-two-door-coupe-f57c8670'],
+    ['90’lar Japon tarzı spor coupe', 'generic-1990s-japanese-style-sports-coupe-ace64592'],
+    ['Önden motorlu Grand Tourer', 'generic-front-engine-grand-tourer-coupe-9a08f635'],
+    ['Kompakt SUV', 'generic-compact-suv-9f157ee5'],
+  ].map(([title, slug]) => ({
+    title,
+    author: 'Innerscene',
+    license: 'CC0 · Kamu malı',
+    url: `https://www.innerscene.com/tools/library/3d-parts/${slug}`,
+    changes: 'Özgün gövde ve UV dokuları korundu; mobil doku optimizasyonu, boya, kokpit, dönen tekerlekler ve zemin hizası.',
+  })),
   {
     title: 'Kırmızı dört kapılı sedan · sedan / lüks',
     author: 'Innerscene',

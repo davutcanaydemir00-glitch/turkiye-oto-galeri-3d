@@ -120,10 +120,12 @@ try {
     proceduralBuildings: false,
     proceduralTrees: false,
     proceduralLandmarks: false,
-    proceduralFacilities: false,
+    proceduralFacilities: true,
     streetGrid: false,
     serviceFixtures: true,
   });
+  assert.equal(scene.getObjectByName('city-block-sidewalk-instanced'), undefined,
+    'the old raised 30 m block slabs must not bury cars or cover the shared 60 m street layout');
   const district = createIstanbulDistrict(scene, CITY_AUTHORED_BUILDING_SITES);
   assert.equal(scene.userData.istanbulWorldBounds, 510);
   assert.equal(scene.userData.istanbulRoadSpacing, 60);

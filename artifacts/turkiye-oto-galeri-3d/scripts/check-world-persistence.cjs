@@ -68,10 +68,38 @@ const roundTrip = game.validateSave(JSON.parse(JSON.stringify(customized)));
 assert.equal(roundTrip.money, customized.money);
 assert.equal(roundTrip.ownedCars[0].modValue, 46_000);
 assert.deepEqual(roundTrip.ownedCars[0].cosmetics, { wheelStyle: 'sport', spoiler: 'track', bodyKit: 'street' });
-assert.equal(roundTrip.ownedCars.length + roundTrip.marketCars.length, 50);
+assert.equal(roundTrip.ownedCars.length + roundTrip.marketCars.length, 60);
+
+// Revision 1 players may have bought and sold any older stock. Adding the new
+// bodies must grant ONLY m-50..59, not resurrect missing m-10..49.
+const revisionOne = {
+  ...structuredClone(customized),
+  catalogRevision: 1,
+  money: 3_456_789,
+  marketCars: customized.marketCars.filter(car => Number(car.id.slice(2)) < 50 && car.id !== 'm-22'),
+};
+const revisionTwo = game.validateSave(revisionOne);
+assert.equal(revisionTwo.money, revisionOne.money);
+assert.deepEqual(revisionTwo.ownedCars, game.validateSave({ ...revisionOne, catalogRevision: 2 }).ownedCars);
+assert.equal(revisionTwo.marketCars.some(car => car.id === 'm-22'), false, 'sold old stock must stay gone');
+assert.equal(revisionTwo.marketCars.filter(car => Number(car.id.slice(2)) >= 50).length, 10);
+assert.deepEqual(game.validateSave(revisionTwo).marketCars, revisionTwo.marketCars, 'catalogue grant occurs once');
+const boughtNew = revisionTwo.marketCars.find(car => car.id === 'm-50');
+const afterBuyingNew = {
+  ...revisionTwo,
+  marketCars: revisionTwo.marketCars.filter(car => car.id !== boughtNew.id),
+  ownedCars: [...revisionTwo.ownedCars, boughtNew],
+};
+assert.equal(game.validateSave(afterBuyingNew).marketCars.some(car => car.id === boughtNew.id), false);
+const oldSave = {
+  ...structuredClone(customized),
+  catalogRevision: 0,
+  marketCars: customized.marketCars.filter(car => Number(car.id.slice(2)) < 10),
+};
+assert.equal(game.validateSave(oldSave).marketCars.length, 59, 'oldest saves receive both catalogue expansions');
 
 const corrupted = structuredClone(customized);
 corrupted.ownedCars[0].cosmetics = { wheelStyle: 'magic', spoiler: 'none', bodyKit: null };
 const sanitized = game.validateSave(corrupted);
 assert.deepEqual(sanitized.ownedCars[0].cosmetics, { wheelStyle: 'alloy', spoiler: 'none', bodyKit: 'none' });
-console.log('PASS: separate world preferences, automatic/preset quality, v1 save migration, cosmetic round-trip, and unchanged 50-entry catalogue.');
+console.log('PASS: world preferences, v1 saves, cosmetics, 60-entry catalogue, revision-aware migration and no resurrected stock.');

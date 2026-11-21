@@ -438,6 +438,7 @@ export function createPedestrian(i: number) {
     return c;
   });
   const head = cachedGeo('p-head', () => new THREE.SphereGeometry(0.115, 12, 10));
+  [torso, leg, arm, head].forEach((geometry) => { geometry.userData.citySharedGeometry = true; });
   const t = mesh(torso, topM, 0, 1.2, 0, g);
   t.castShadow = true;
   mesh(head, skinM, 0, 1.64, 0, g).castShadow = true;
@@ -484,12 +485,12 @@ function addCityServiceFixtures(
   const station = new THREE.Group();
   station.name = 'city-fuel-stop-fixtures';
 
-  const forecourt = mesh(new THREE.BoxGeometry(13, 0.16, 9), pavementMaterial, -15, 0.08, 15, station);
+  const forecourt = mesh(new THREE.BoxGeometry(11.4, 0.16, 9), pavementMaterial, -15, 0.08, 15, station);
   forecourt.receiveShadow = true;
-  const canopyRoof = mesh(new THREE.BoxGeometry(12, 0.32, 8.3), warmWhite, -15, 4.35, 15, station);
+  const canopyRoof = mesh(new THREE.BoxGeometry(11.4, 0.32, 8.3), warmWhite, -15, 4.35, 15, station);
   canopyRoof.castShadow = true;
-  mesh(new THREE.BoxGeometry(12.05, 0.3, 0.2), enamel, -15, 4.18, 10.82, station);
-  mesh(new THREE.BoxGeometry(12.05, 0.3, 0.2), enamel, -15, 4.18, 19.18, station);
+  mesh(new THREE.BoxGeometry(11.5, 0.3, 0.2), enamel, -15, 4.18, 10.82, station);
+  mesh(new THREE.BoxGeometry(11.5, 0.3, 0.2), enamel, -15, 4.18, 19.18, station);
   for (const x of [-20.35, -9.65]) {
     for (const z of [11.65, 18.35]) {
       const column = mesh(new THREE.CylinderGeometry(0.11, 0.15, 4.15, 12), iron, x, 2.1, z, station);
@@ -531,8 +532,8 @@ function addCityServiceFixtures(
   }
   scene.add(station);
   obstacles.push(new THREE.Box3(
-    new THREE.Vector3(-21.8, 0, 10.4),
-    new THREE.Vector3(-8.2, 5.1, 19.6),
+    new THREE.Vector3(-20.9, 0, 10.4),
+    new THREE.Vector3(-9.25, 5.1, 19.6),
   ));
 
   const wash = new THREE.Group();
@@ -716,25 +717,29 @@ export function createCity(
   const pavementMaterial = new THREE.MeshStandardMaterial({ map: paveTex(), roughness: 0.92 });
   const brickMaterial = new THREE.MeshStandardMaterial({ map: brickTex(), roughness: 0.9 });
   const curbM = new THREE.MeshStandardMaterial({ color: '#b8b3a6', roughness: 0.9 });
-  const slabGeo = new THREE.BoxGeometry(20, 0.2, 20);
-  scaleUV(slabGeo, 5, 5, 8, 4);
-  const slabMats = [curbM, curbM, pavementMaterial, curbM, curbM, curbM];
   const centers = [-105, -75, -45, -15, 15, 45, 75, 105];
   const isInner = (v: number) => Math.abs(v) < 65;
   const special = new Set(['-15,-15', '-15,15', '15,15']);
-  const slabs = new THREE.InstancedMesh(slabGeo, slabMats, centers.length * centers.length);
-  slabs.name = 'city-block-sidewalk-instanced';
-  slabs.receiveShadow = true;
-  let slabIndex = 0;
-  for (const bx of centers) {
-    for (const bz of centers) {
-      m4.makeTranslation(bx, 0.1, bz);
-      slabs.setMatrixAt(slabIndex++, m4);
+  // These raised plots belong exclusively to the old 30 m layout. Keeping
+  // them under the 60 m city puts invisible steps through roads/market bays.
+  if (options.streetGrid !== false) {
+    const slabGeo = new THREE.BoxGeometry(20, 0.2, 20);
+    scaleUV(slabGeo, 5, 5, 8, 4);
+    const slabMats = [curbM, curbM, pavementMaterial, curbM, curbM, curbM];
+    const slabs = new THREE.InstancedMesh(slabGeo, slabMats, centers.length * centers.length);
+    slabs.name = 'city-block-sidewalk-instanced';
+    slabs.receiveShadow = true;
+    let slabIndex = 0;
+    for (const bx of centers) {
+      for (const bz of centers) {
+        m4.makeTranslation(bx, 0.1, bz);
+        slabs.setMatrixAt(slabIndex++, m4);
+      }
     }
+    slabs.count = slabIndex;
+    slabs.instanceMatrix.needsUpdate = true;
+    scene.add(slabs);
   }
-  slabs.count = slabIndex;
-  slabs.instanceMatrix.needsUpdate = true;
-  scene.add(slabs);
 
   // Buildings
   const facadeMats = new Map<number, THREE.MeshStandardMaterial>();
@@ -836,12 +841,13 @@ export function createCity(
   // Dealership (block -15,-15)
   if (options.proceduralFacilities !== false) {
   const dealer = new THREE.Group();
+  mesh(new THREE.BoxGeometry(12, 0.25, 8), pavementMaterial, -15, 0.075, -19, dealer);
   const dWall = new THREE.MeshStandardMaterial({ color: '#d9d4c6', roughness: 0.85 });
   const signM = new THREE.MeshStandardMaterial({ map: signTex('TÜRKİYE OTO GALERİ', '#b9412c', '#f5ecd8'), roughness: 0.6 });
-  const dbody = mesh(new THREE.BoxGeometry(14, 4.8, 8), dWall, -15, 2.6, -19, dealer);
+  const dbody = mesh(new THREE.BoxGeometry(12, 4.8, 8), dWall, -15, 2.6, -19, dealer);
   dbody.castShadow = true;
   const dglass = mesh(
-    new THREE.BoxGeometry(11.6, 3.0, 0.1),
+    new THREE.BoxGeometry(9.8, 3.0, 0.1),
     new THREE.MeshPhysicalMaterial({
       color: '#18272c',
       roughness: 0.04,
@@ -856,41 +862,30 @@ export function createCity(
   );
   dglass.receiveShadow = false;
   const frameM = new THREE.MeshStandardMaterial({ color: '#2b3033', roughness: 0.4, metalness: 0.6 });
-  for (let i = 0; i <= 6; i++) mesh(new THREE.BoxGeometry(0.1, 3.1, 0.16), frameM, -15 - 5.8 + i * 1.9333, 1.8, -14.92, dealer);
-  mesh(new THREE.BoxGeometry(11.8, 0.1, 0.16), frameM, -15, 3.3, -14.92, dealer);
-  const banner = new THREE.Mesh(new THREE.BoxGeometry(14.2, 1.1, 0.35), [frameM, frameM, frameM, frameM, signM, frameM]);
+  for (let i = 0; i <= 6; i++) mesh(new THREE.BoxGeometry(0.1, 3.1, 0.16), frameM, -15 - 4.9 + i * 1.6333, 1.8, -14.92, dealer);
+  mesh(new THREE.BoxGeometry(10, 0.1, 0.16), frameM, -15, 3.3, -14.92, dealer);
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(12, 1.1, 0.35), [frameM, frameM, frameM, frameM, signM, frameM]);
   banner.position.set(-15, 4.5, -14.9);
   banner.castShadow = true;
   dealer.add(banner);
-  const canopy = mesh(new THREE.BoxGeometry(14.4, 0.2, 2.6), new THREE.MeshStandardMaterial({ color: '#ece7da', roughness: 0.7 }), -15, 3.65, -13.8, dealer);
+  const canopy = mesh(new THREE.BoxGeometry(12, 0.2, 2.6), new THREE.MeshStandardMaterial({ color: '#ece7da', roughness: 0.7 }), -15, 3.65, -13.8, dealer);
   canopy.castShadow = true;
-  for (const x of [-21.4, -8.6]) mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.6, 8), frameM, x, 1.9, -12.6, dealer);
-  const pylon = mesh(new THREE.BoxGeometry(0.5, 9, 0.5), frameM, -5.8, 4.7, -9, dealer);
+  for (const x of [-20.4, -9.6]) mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.6, 8), frameM, x, 1.9, -12.6, dealer);
+  const pylon = mesh(new THREE.BoxGeometry(0.5, 9, 0.5), frameM, -23.5, 4.7, -18.5, dealer);
   pylon.castShadow = true;
   const pylonSign = new THREE.Mesh(
     new THREE.BoxGeometry(2.4, 1.6, 0.3),
     [frameM, frameM, frameM, frameM, new THREE.MeshStandardMaterial({ map: signTex('OTO', '#b9412c', '#f5ecd8', 256, 128), emissive: night ? '#ff8a5c' : '#000', emissiveIntensity: night ? 0.35 : 0 }), frameM],
   );
-  pylonSign.position.set(-5.8, 8.3, -8.8);
+  pylonSign.position.set(-23.5, 8.3, -18.5);
   dealer.add(pylonSign);
   scene.add(dealer);
   dealer.updateMatrixWorld(true);
-  obstacles.push(new THREE.Box3(new THREE.Vector3(-22.2, 0, -23.2), new THREE.Vector3(-7.8, 6, -14.7)));
+  obstacles.push(new THREE.Box3(new THREE.Vector3(-21.2, 0, -23.2), new THREE.Vector3(-9.2, 6, -14.7)));
+  obstacles.push(new THREE.Box3(new THREE.Vector3(-23.8, 0, -18.8), new THREE.Vector3(-23.2, 9.2, -18.2)));
 
   // Station (block -15,15)
   const station = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: '#ebe7dc', roughness: 0.6 });
-  const red = new THREE.MeshStandardMaterial({ color: '#b9412c', roughness: 0.6 });
-  mesh(new THREE.BoxGeometry(12.4, 0.5, 8.4), white, -15, 4.8, 15, station).castShadow = true;
-  mesh(new THREE.BoxGeometry(12.5, 0.2, 8.5), red, -15, 4.45, 15, station);
-  for (const x of [-19.5, -10.5]) mesh(new THREE.CylinderGeometry(0.18, 0.18, 4.6, 10), white, x, 2.5, 15, station).castShadow = true;
-  for (const x of [-18, -12]) {
-    const pump = mesh(new THREE.BoxGeometry(0.8, 1.5, 0.5), white, x, 0.95, 15, station);
-    pump.castShadow = true;
-    mesh(new THREE.BoxGeometry(0.5, 0.4, 0.04), new THREE.MeshStandardMaterial({ color: '#143c3a', emissive: '#2fb39a', emissiveIntensity: 0.5 }), x, 1.35, 14.73, station);
-    mesh(new THREE.BoxGeometry(0.8, 0.2, 0.5), red, x, 1.75, 15, station);
-    mesh(new THREE.BoxGeometry(1.4, 0.15, 1), new THREE.MeshStandardMaterial({ color: '#8d8a82' }), x, 0.28, 15, station);
-  }
   if (options.serviceFixtures) {
     addCityServiceFixtures(scene, night, obstacles, pavementMaterial, brickMaterial);
   }
@@ -902,7 +897,8 @@ export function createCity(
 
   // Service (block 15,15)
   const service = new THREE.Group();
-  const sBody = mesh(new THREE.BoxGeometry(13, 4.6, 8), new THREE.MeshStandardMaterial({ color: '#b3b8aa', roughness: 0.9 }), 15, 2.5, 20.5, service);
+  mesh(new THREE.BoxGeometry(11.2, 0.25, 8), pavementMaterial, 15, 0.075, 20.5, service);
+  const sBody = mesh(new THREE.BoxGeometry(11.2, 4.6, 8), new THREE.MeshStandardMaterial({ color: '#b3b8aa', roughness: 0.9 }), 15, 2.5, 20.5, service);
   sBody.castShadow = true;
   const rollerTex = canvasTex('roller', 64, 64, (g, w, h) => {
     g.fillStyle = '#7d8683';
@@ -912,7 +908,7 @@ export function createCity(
   });
   for (const x of [11.2, 15, 18.8])
     mesh(new THREE.BoxGeometry(3.2, 3.1, 0.1), new THREE.MeshStandardMaterial({ map: rollerTex, roughness: 0.5, metalness: 0.4 }), x, 1.75, 16.45, service);
-  const sBand = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.9, 0.3), [frameM, frameM, frameM, frameM, new THREE.MeshStandardMaterial({ map: signTex('OTO SERVİS', '#1f5148', '#f0ead8', 512, 96) }), frameM]);
+  const sBand = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.9, 0.3), [frameM, frameM, frameM, frameM, new THREE.MeshStandardMaterial({ map: signTex('OTO SERVİS', '#1f5148', '#f0ead8', 512, 96) }), frameM]);
   sBand.position.set(15, 4.6, 16.35);
   service.add(sBand);
   for (let i = 0; i < 3; i++) {
@@ -920,7 +916,7 @@ export function createCity(
     t.rotation.x = Math.PI / 2;
   }
   scene.add(service);
-  obstacles.push(new THREE.Box3(new THREE.Vector3(8.4, 0, 16.4), new THREE.Vector3(21.6, 5, 24.6)));
+  obstacles.push(new THREE.Box3(new THREE.Vector3(9.3, 0, 16.4), new THREE.Vector3(20.7, 5, 24.6)));
   }
 
   // Street lights (instanced)

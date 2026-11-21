@@ -2,12 +2,32 @@ import * as THREE from 'three';
 import { createPedestrian } from './sceneKit';
 import { formatLira, type Vehicle } from './types';
 
-/** Modest canvas labels and low-poly people: no extra GLB downloads per seller. */
-export function createMarketPerson(car: Vehicle, index: number, owned: boolean, asking?: number) {
+export type MarketPerson = {
+  group: THREE.Group;
+  setDetailedCharacter: (character: THREE.Group, animations: THREE.AnimationClip[]) => void;
+  clearDetailedCharacter: (character?: THREE.Group) => void;
+  update: (dt: number, target: THREE.Vector3, focus: THREE.Vector3, elapsed: number, showLabel?: boolean) => void;
+  dispose: () => void;
+};
+
+/** Seller labels use one small canvas; detailed humans are assigned from a bounded shared pool. */
+export function createMarketPerson(car: Vehicle, index: number, owned: boolean, asking?: number): MarketPerson {
   const group = new THREE.Group();
   const person = createPedestrian(index);
-  person.rotation.y = Math.PI / 2;
+  person.rotation.y = Math.PI;
+  person.position.y = -0.14;
   group.add(person);
+  const ownedMaterials = new Set<THREE.Material>();
+  person.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      (Array.isArray(object.material) ? object.material : [object.material]).forEach((material) => ownedMaterials.add(material));
+    }
+  });
+  let detailed: THREE.Group | null = null;
+  let mixer: THREE.AnimationMixer | null = null;
+  let walkAction: THREE.AnimationAction | null = null;
+  let idleAction: THREE.AnimationAction | null = null;
+  let activeAction: THREE.AnimationAction | null = null;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 192;
@@ -24,35 +44,72 @@ export function createMarketPerson(car: Vehicle, index: number, owned: boolean, 
     ctx.fillStyle = '#e9c681'; ctx.font = 'bold 32px sans-serif';
     ctx.fillText(formatLira(asking ?? car.price), 24, 165);
   }
-  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false }));
-  label.position.set(0, 3, 0);
-  label.scale.set(4.8, 1.8, 1);
+  const labelMaterial = new THREE.SpriteMaterial({ map: texture, depthWrite: false });
+  const label = new THREE.Sprite(labelMaterial);
+  label.position.set(0, 2.7, 0);
+  label.scale.set(3, 1.125, 1);
   group.add(label);
   group.name = `market-${owned ? 'buyer' : 'seller'}:${car.id}`;
+
+  const clearDetailedCharacter = (character?: THREE.Group) => {
+    if (!detailed || (character && detailed !== character)) return;
+    mixer?.stopAllAction();
+    if (mixer) mixer.uncacheRoot(detailed);
+    group.remove(detailed);
+    detailed.visible = false;
+    detailed = null;
+    mixer = null;
+    walkAction = null;
+    idleAction = null;
+    activeAction = null;
+  };
+
   return {
     group,
-    update(dt: number, target: THREE.Vector3, focus: THREE.Vector3, elapsed: number) {
-      group.visible = group.position.distanceToSquared(focus) < 80 ** 2;
-      // Buyers approach a listed car; sellers wait beside theirs.
+    setDetailedCharacter(character, animations) {
+      if (detailed === character) return;
+      clearDetailedCharacter();
+      detailed = character;
+      detailed.visible = false;
+      group.add(detailed);
+      mixer = new THREE.AnimationMixer(detailed);
+      const walkClip = animations.find((clip) => /walk/i.test(clip.name));
+      const idleClip = animations.find((clip) => /idle/i.test(clip.name));
+      walkAction = walkClip ? mixer.clipAction(walkClip) : null;
+      idleAction = idleClip ? mixer.clipAction(idleClip) : null;
+    },
+    clearDetailedCharacter,
+    update(dt, target, focus, elapsed, showLabel = true) {
+      const distanceSq = group.position.distanceToSquared(focus);
+      group.visible = distanceSq < 80 ** 2;
       const moving = owned && !!asking && group.position.distanceTo(target) > .08;
       if (moving) {
         const direction = target.clone().sub(group.position);
         const distance = direction.length();
         group.position.addScaledVector(direction.normalize(), Math.min(dt * .9, distance));
       }
-      person.rotation.y = Math.atan2(focus.x - group.position.x, focus.z - group.position.z);
+      group.rotation.y = Math.atan2(focus.x - group.position.x, focus.z - group.position.z) + Math.PI;
       const legs = person.userData.legs as THREE.Object3D[] | undefined;
-      legs?.forEach((leg, i) => { leg.rotation.x = moving ? Math.sin(elapsed * 6 + i * Math.PI) * .35 : 0; });
-      label.visible = group.position.distanceToSquared(focus) < 55 ** 2;
+      const closeHuman = !!detailed && distanceSq < 28 ** 2;
+      person.visible = !closeHuman;
+      if (detailed) detailed.visible = closeHuman;
+      legs?.forEach((leg, i) => { leg.rotation.x = !closeHuman && moving ? Math.sin(elapsed * 6 + i * Math.PI) * .35 : 0; });
+      if (closeHuman) {
+        const nextAction = moving ? walkAction ?? idleAction : idleAction ?? walkAction;
+        if (nextAction && nextAction !== activeAction) {
+          nextAction.reset().fadeIn(0.2).play();
+          activeAction?.fadeOut(0.2);
+          activeAction = nextAction;
+        }
+        mixer?.update(dt);
+      }
+      label.visible = showLabel && distanceSq < 35 ** 2;
     },
     dispose() {
+      clearDetailedCharacter();
       texture.dispose();
-      group.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          // Pedestrian geometry is cached and shared by other people.
-          (Array.isArray(object.material) ? object.material : [object.material]).forEach((mat) => mat.dispose());
-        } else if (object instanceof THREE.Sprite) object.material.dispose();
-      });
+      labelMaterial.dispose();
+      ownedMaterials.forEach((material) => material.dispose());
       group.removeFromParent();
     },
   };

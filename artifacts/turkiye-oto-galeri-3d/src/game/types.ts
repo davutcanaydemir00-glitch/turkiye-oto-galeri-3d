@@ -47,7 +47,12 @@ export type VehicleVisualProfile =
   | 'sport-gt'
   | 'sport-track'
   | 'hypercar-road'
-  | 'hypercar-track';
+  | 'hypercar-track'
+  | 'estate-stock' | 'estate-touring'
+  | 'coupe-stock' | 'coupe-sport'
+  | 'jdm-stock' | 'jdm-track'
+  | 'grand-tourer-stock' | 'grand-tourer-sport'
+  | 'compact-suv-stock' | 'compact-suv-adventure';
 
 export type UpgradeKind = 'engine' | 'tires' | 'brakes' | 'suspension';
 export type VehicleCosmetics = {
@@ -189,7 +194,7 @@ export type GameSave = {
 };
 
 export const SAVE_KEY = 'turkiye-oto-galeri-save-v1';
-export const CATALOG_REVISION = 1;
+export const CATALOG_REVISION = 2;
 
 export const DEFAULT_VISUAL_PROFILE: Record<VehicleClass, VehicleVisualProfile> = {
   'Şehir otomobili': 'hatch-city',
@@ -212,6 +217,9 @@ export const VEHICLE_VISUAL_PROFILES: VehicleVisualProfile[] = [
   'van-cargo', 'van-passenger', 'van-adventure',
   'classic-stock', 'classic-restomod',
   'sport-gt', 'sport-track', 'hypercar-road', 'hypercar-track',
+  'estate-stock', 'estate-touring', 'coupe-stock', 'coupe-sport',
+  'jdm-stock', 'jdm-track', 'grand-tourer-stock', 'grand-tourer-sport',
+  'compact-suv-stock', 'compact-suv-adventure',
 ];
 
 export const STARTER_CAR: Vehicle = {
@@ -424,6 +432,16 @@ const ADDITIONAL_MARKET_SPECS: MarketSpec[] = [
   ['İstanbul Servis Long', 'Hafif ticari', 422_000, 2019, 132_800, '#7b8584', 81, 64, 168, 13.2, 84, 'van-cargo'],
   ['Ankara Garaj Restomod', 'Klasik', 524_000, 1995, 139_700, '#d3d0c2', 80, 58, 204, 8.7, 91, 'classic-restomod'],
   ['Klasik Bozkurt Heritage', 'Klasik', 248_000, 1998, 192_300, '#5d6d54', 70, 50, 164, 13.1, 75, 'classic-stock'],
+  ['Marmara Uzunyol 1.8', 'Sedan', 546_000, 2021, 62_400, '#627f86', 91, 76, 208, 8.7, 94, 'estate-stock'],
+  ['Marmara Uzunyol Touring', 'Lüks otomobil', 718_000, 2023, 28_700, '#b1b7b4', 96, 84, 224, 7.8, 98, 'estate-touring'],
+  ['İstanbul Moda Coupe', 'Spor otomobil', 864_000, 2021, 42_600, '#c0b5a4', 92, 71, 248, 6.2, 95, 'coupe-stock'],
+  ['İstanbul Moda S', 'Performans', 1_064_000, 2023, 19_800, '#9d3036', 98, 82, 264, 5.4, 99, 'coupe-sport'],
+  ['Anka Sakura 2.0T', 'Spor otomobil', 652_000, 1997, 146_300, '#d4d7cf', 83, 64, 238, 6.4, 89, 'jdm-stock'],
+  ['Anka Sakura Pist', 'Performans', 928_000, 1999, 108_200, '#466e9e', 89, 73, 269, 5.1, 96, 'jdm-track'],
+  ['Boğaziçi Grand Tourer', 'Lüks otomobil', 1_428_000, 2022, 31_500, '#364d43', 95, 78, 289, 4.7, 98, 'grand-tourer-stock'],
+  ['Boğaziçi Grand Tourer S', 'Performans', 1_785_000, 2024, 12_600, '#b4b5af', 99, 89, 308, 4.1, 100, 'grand-tourer-sport'],
+  ['Kazdağı Kompakt 1.5T', 'SUV', 584_000, 2021, 51_700, '#aa805b', 92, 77, 196, 9.1, 95, 'compact-suv-stock'],
+  ['Kazdağı Kompakt Trail', 'SUV', 748_000, 2023, 24_900, '#62745d', 97, 86, 204, 8.4, 99, 'compact-suv-adventure'],
 ];
 
 MARKET_STOCK.push(
@@ -656,7 +674,11 @@ export function validateSave(value: unknown): GameSave | null {
   ]);
   if (catalogRevision < CATALOG_REVISION) {
     for (const car of MARKET_STOCK) {
-      if (Number(car.id.slice(2)) < 10 || knownIds.has(car.id)) continue;
+      const stockNumber = Number(car.id.slice(2));
+      // Each catalogue revision grants only identities introduced after the
+      // stored revision. Never resurrect stock that was already bought/sold.
+      const introducedIn = stockNumber >= 50 ? 2 : stockNumber >= 10 ? 1 : 0;
+      if (introducedIn <= catalogRevision || knownIds.has(car.id)) continue;
       marketCars.push(normalizeVehicle({ ...car, repairCost: 0 }));
       knownIds.add(car.id);
     }
