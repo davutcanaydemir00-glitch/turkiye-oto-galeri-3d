@@ -123,7 +123,7 @@ export const ASSET_CREDITS = [
     author: 'Innerscene · MakeHuman',
     license: 'CC0',
     url: `https://www.innerscene.com/tools/library/3d-parts/${slug}`,
-    changes: 'Mobil ağ sadeleştirme, 1K doku; kendi iskeleti ve yürüme/bekleme animasyonları korundu.',
+    changes: 'Mobil ağ sadeleştirme, 1K doku; uzak mesafe için ayrıca sadeleştirilmiş (512 px doku) kopya. Kendi iskeleti ve yürüme/bekleme animasyonları korundu.',
   })),
   {
     title: 'Rock Boulder Dry · dağ kayalıkları',

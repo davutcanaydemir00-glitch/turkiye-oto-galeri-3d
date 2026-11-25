@@ -49,6 +49,11 @@ const models = {
   "crowd-maya": ["locomotion-collection-maya-3d-person-animated-1499b2fd", "Maya detailed skinned pedestrian with locomotion animations"],
   "crowd-harper": ["locomotion-collection-harper-3d-person-animated-797e1e2a", "Harper detailed skinned pedestrian with locomotion animations"],
   "crowd-jordan": ["locomotion-collection-jordan-3d-person-animated-911f1584", "Jordan detailed skinned pedestrian with locomotion animations"],
+  // Distance LODs of the same CC0 people, so no crowd member falls back to a primitive figure.
+  "crowd-sam-far": ["locomotion-collection-sam-3d-person-animated-dc23800f", "Sam distance LOD"],
+  "crowd-maya-far": ["locomotion-collection-maya-3d-person-animated-1499b2fd", "Maya distance LOD"],
+  "crowd-harper-far": ["locomotion-collection-harper-3d-person-animated-797e1e2a", "Harper distance LOD"],
+  "crowd-jordan-far": ["locomotion-collection-jordan-3d-person-animated-911f1584", "Jordan distance LOD"],
 };
 const downloadCache = new Map();
 async function download(url) {
@@ -139,6 +144,9 @@ async function main() {
   for (const id of ["crowd-maya", "crowd-harper", "crowd-jordan"]) {
     Object.assign(entries.find(entry => entry.id === id), { triangleRatio: 0.28 });
   }
+  for (const id of ["crowd-sam-far", "crowd-maya-far", "crowd-harper-far", "crowd-jordan-far"]) {
+    Object.assign(entries.find(entry => entry.id === id), { triangleRatio: 0.03, simplifyError: 0.03, lockBorder: false, maxTextureSize: 512 });
+  }
   for (const [prefix, polyId] of [["pavement", "pavement_02"], ["concrete", "concrete_wall_006"], ["brick", "red_brick_03"], ["asphalt", "asphalt_02"]]) {
     if (only && !only.split(",").some(id => id.startsWith(`${prefix}-`))) continue;
     const response = await fetch(`https://api.polyhaven.com/files/${polyId}`);
@@ -194,12 +202,12 @@ async function main() {
           await MeshoptSimplifier.ready;
           await document.transform(
             weld(),
-            simplify({ simplifier: MeshoptSimplifier, ratio: entry.triangleRatio, error: 0.001, lockBorder: true }),
+            simplify({ simplifier: MeshoptSimplifier, ratio: entry.triangleRatio, error: entry.simplifyError ?? 0.001, lockBorder: entry.lockBorder ?? true }),
           );
         }
         modelBytes = Buffer.from(await io.writeBinary(document));
       }
-      let bytes = entry.ext === "glb" ? optimizeGlbImages(modelBytes, entry.id) : sourceBytes;
+      let bytes = entry.ext === "glb" ? optimizeGlbImages(modelBytes, entry.id, entry.maxTextureSize) : sourceBytes;
       if (entry.convertToJpeg) {
         const { execFileSync } = require("node:child_process");
         bytes = execFileSync("magick", ["-", "-background", "#e9ecee", "-flatten", "-quality", "88", "jpg:-"], { input: sourceBytes, timeout: 30000, maxBuffer: 8 * 1024 * 1024 });

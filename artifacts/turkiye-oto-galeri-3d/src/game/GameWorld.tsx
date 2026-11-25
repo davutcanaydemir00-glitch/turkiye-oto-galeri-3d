@@ -1119,6 +1119,8 @@ export default function GameWorld({
       group: THREE.Group;
       primitive: THREE.Group;
       detailIndex?: number;
+      /** Realistic low-detail body shown beyond close-up range. */
+      far?: { model: THREE.Group; mixer: THREE.AnimationMixer; clock: number };
       base: number;
       speed: number;
       phase: number;
@@ -1148,6 +1150,10 @@ export default function GameWorld({
       action: THREE.AnimationAction | null;
       pedestrianIndex?: number;
     }> = [];
+    const marketFarAssignments = new Map<MarketPerson, THREE.Group>();
+    let farHumanTemplates: THREE.Group[] = [];
+    /** Same person near and far: templates are matched by identity, e.g. "maya". */
+    const humanIdentity = (model?: THREE.Object3D) => model?.name.split('-')[1] ?? '';
     const marketHumanPool: THREE.Group[] = [];
     const marketHumanAssignments = new Map<MarketPerson, THREE.Group>();
     let sharedPedestrianAnimations: THREE.AnimationClip[] = [];
@@ -1174,7 +1180,9 @@ export default function GameWorld({
       desired.forEach((index) => {
         const pedestrian = pedestrians[index];
         if (pedestrian.detailIndex !== undefined) return;
-        const slotIndex = streetHumanPool.findIndex((slot) => slot.pedestrianIndex === undefined);
+        const identity = humanIdentity(pedestrian.far?.model);
+        let slotIndex = streetHumanPool.findIndex((slot) => slot.pedestrianIndex === undefined && humanIdentity(slot.model) === identity);
+        if (slotIndex < 0) slotIndex = streetHumanPool.findIndex((slot) => slot.pedestrianIndex === undefined);
         if (slotIndex < 0) return;
         const slot = streetHumanPool[slotIndex];
         slot.pedestrianIndex = index;
@@ -1185,11 +1193,27 @@ export default function GameWorld({
       lastPedestrianDetailSync = performance.now();
     };
     const syncMarketHumanPool = () => {
-      if (!marketHumanPool.length) return;
       const people = [
         ...marketActors.map((actor) => actor.person).filter((person): person is MarketPerson => !!person),
         ...(activeBuyer ? [activeBuyer] : []),
       ];
+      if (farHumanTemplates.length) {
+        const present = new Set(people);
+        marketFarAssignments.forEach((model, person) => {
+          if (present.has(person)) return;
+          disposeCrowdClone(model);
+          marketFarAssignments.delete(person);
+        });
+        people.forEach((person) => {
+          if (marketFarAssignments.has(person)) return;
+          const order = marketFarAssignments.size + 1;
+          const template = farHumanTemplates[order % farHumanTemplates.length];
+          const model = cloneHumanVisual(template, order, true);
+          person.setFarCharacter(model, template.userData.crowdAnimations ?? []);
+          marketFarAssignments.set(person, model);
+        });
+      }
+      if (!marketHumanPool.length) return;
       const desired = new Set(people
         .map((person) => ({ person, distanceSq: person.group.position.distanceToSquared(crowdFocus()) }))
         .filter(({ distanceSq }) => distanceSq <= 48 ** 2)
@@ -1206,7 +1230,9 @@ export default function GameWorld({
       );
       desired.forEach((person) => {
         if (marketHumanAssignments.has(person)) return;
-        const character = available.pop();
+        const identity = humanIdentity(marketFarAssignments.get(person));
+        const matchIndex = available.findIndex((candidate) => humanIdentity(candidate) === identity);
+        const character = matchIndex >= 0 ? available.splice(matchIndex, 1)[0] : available.pop();
         if (!character) return;
         person.setDetailedCharacter(character, character.userData.crowdAnimations ?? sharedPedestrianAnimations);
         marketHumanAssignments.set(person, character);
@@ -1250,7 +1276,7 @@ export default function GameWorld({
         journeyNoticeTimerRef.current = null;
       }, 2800);
     };
-    const cloneHumanVisual = (template: THREE.Group, variation: number) => {
+    const cloneHumanVisual = (template: THREE.Group, variation: number, distant = false) => {
       const human = SkeletonUtils.clone(template) as THREE.Group;
       human.name = `${template.name.replace('-skinned-visual', '')}-crowd-${variation}`;
       human.userData.crowdAnimations = template.userData.crowdAnimations;
@@ -1258,10 +1284,11 @@ export default function GameWorld({
       const trousers = ['#283b50', '#413f38', '#303b35'];
       human.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
-        object.castShadow = quality !== 'low';
+        object.castShadow = !distant && quality !== 'low';
         object.receiveShadow = false;
+        if (distant) object.frustumCulled = true;
         const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
-        object.material = sourceMaterials.map((source) => {
+        const clonedMaterials = sourceMaterials.map((source) => {
           const material = source.clone();
           if (material instanceof THREE.MeshStandardMaterial) {
             // Vary clothing, not skin/hair or the shared source material.
@@ -1270,6 +1297,8 @@ export default function GameWorld({
           }
           return material;
         });
+        // A one-item material array on a mesh without geometry groups draws nothing.
+        object.material = Array.isArray(object.material) ? clonedMaterials : clonedMaterials[0];
       });
       return human;
     };
@@ -1337,8 +1366,14 @@ export default function GameWorld({
       ['crowd-jordan', 'cc0-jordan-skinned-visual', 1.8],
       ['crowd-harper', 'cc0-harper-skinned-visual', 1.66],
     ];
-    const loadCrowdTemplates = async () => {
-      const results = await Promise.allSettled(CROWD_TEMPLATES.map(async ([id, name, height]) => {
+    const FAR_CROWD_TEMPLATES: Array<[string, string, number]> = [
+      ['crowd-maya-far', 'cc0-maya-far-visual', 1.68],
+      ['crowd-jordan-far', 'cc0-jordan-far-visual', 1.8],
+      ['crowd-harper-far', 'cc0-harper-far-visual', 1.66],
+      ['crowd-sam-far', 'cc0-sam-far-visual', 1.78],
+    ];
+    const loadCrowdTemplates = async (list = CROWD_TEMPLATES) => {
+      const results = await Promise.allSettled(list.map(async ([id, name, height]) => {
         const asset = await loadCachedAsset(getOwnedGameAssetUrl(id), assetAbort.signal);
         try {
           const gltf = await new GLTFLoader().loadAsync(asset.url);
@@ -1384,6 +1419,7 @@ export default function GameWorld({
           const visualRoot = normalizeHumanTemplate(gltf, 'cc0-sam-skinned-visual', 1.78);
           // Start the extra realistic people now; the crowd pool waits for them.
           const crowdTemplatesLoad = loadCrowdTemplates();
+          const farTemplatesLoad = loadCrowdTemplates(FAR_CROWD_TEMPLATES);
           walker = new THREE.Group();
           walker.name = 'cc0-sam-walkable-driver';
           walker.add(visualRoot);
@@ -1426,6 +1462,22 @@ export default function GameWorld({
             for (let index = 0; index < marketDetailBudget; index++) {
               marketHumanPool.push(cloneHumanVisual(templates[(index + 1) % templates.length], detailedCrowdBudget + index));
             }
+            return farTemplatesLoad;
+          }).then((farTemplates) => {
+            if (!farTemplates || !active || contextLost) return;
+            farHumanTemplates = farTemplates;
+            pedestrians.forEach((pedestrian, index) => {
+              const template = farTemplates[index % farTemplates.length];
+              const model = cloneHumanVisual(template, index, true);
+              const mixer = new THREE.AnimationMixer(model);
+              const clips = (template.userData.crowdAnimations ?? []) as THREE.AnimationClip[];
+              const walk = clips.find((clip) => /walk_relaxed|walk/i.test(clip.name)) ?? clips[0];
+              if (walk) mixer.clipAction(walk).play();
+              model.visible = false;
+              pedestrian.group.add(model);
+              pedestrian.far = { model, mixer, clock: index * 0.31 };
+            });
+            // Near pool slots follow the same identity order as the far bodies.
             syncStreetPedestrianPool();
             syncMarketHumanPool();
           });
@@ -2110,9 +2162,18 @@ export default function GameWorld({
         const swing = Math.sin(now * 0.0075 * p.speed + index) * 0.55;
         const slot = p.detailIndex === undefined ? undefined : streetHumanPool[p.detailIndex];
         const closeHuman = !!slot && distanceSq < 30 ** 2;
-        p.primitive.visible = !closeHuman;
+        const farHuman = !closeHuman && !!p.far;
+        p.primitive.visible = !closeHuman && !farHuman;
         if (slot) slot.model.visible = closeHuman;
         if (closeHuman) slot?.mixer.update(dt);
+        if (p.far) {
+          p.far.model.visible = farHuman;
+          if (farHuman) {
+            // Distant people animate at ~10 Hz to keep skinning cost low.
+            p.far.clock += dt;
+            if (p.far.clock >= 0.1) { p.far.mixer.update(p.far.clock); p.far.clock = 0; }
+          }
+        }
         const legs = p.primitive.userData.legs as THREE.Object3D[];
         const armsList = p.primitive.userData.arms as THREE.Object3D[];
         legs[0].rotation.x = closeHuman ? 0 : swing;
@@ -2375,6 +2436,9 @@ export default function GameWorld({
       marketActors.forEach((actor) => actor.person?.dispose());
       marketHumanAssignments.clear();
       streetHumanPool.forEach(({ model, mixer }) => disposeCrowdClone(model, mixer));
+      pedestrians.forEach((pedestrian) => { if (pedestrian.far) disposeCrowdClone(pedestrian.far.model, pedestrian.far.mixer); });
+      marketFarAssignments.forEach((model) => disposeCrowdClone(model));
+      marketFarAssignments.clear();
       marketHumanPool.forEach((model) => disposeCrowdClone(model));
       teleportMarketRef.current = () => {};
       inspectRef.current = () => {};

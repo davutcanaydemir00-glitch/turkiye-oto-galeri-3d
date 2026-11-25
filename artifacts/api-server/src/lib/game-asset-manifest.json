@@ -220,6 +220,19 @@
     "sourceSha256": "90c1d54e35b2ee91f337fa7a5fdc3e49fc7b3798525d1aaf43f06644c12e6fc7",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.28; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "crowd-harper-far": {
+    "id": "crowd-harper-far",
+    "title": "Harper distance LOD",
+    "objectKey": "android-street/assets/b59189ae514865193c1a5d024ec821b6e773a030195cf6461a72895d8b617983.glb",
+    "sha256": "b59189ae514865193c1a5d024ec821b6e773a030195cf6461a72895d8b617983",
+    "byteSize": 3419108,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/locomotion-collection-harper-3d-person-animated-797e1e2a/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/locomotion-collection-harper-3d-person-animated-797e1e2a",
+    "license": "CC0-1.0",
+    "sourceSha256": "90c1d54e35b2ee91f337fa7a5fdc3e49fc7b3798525d1aaf43f06644c12e6fc7",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.03; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "crowd-jordan": {
     "id": "crowd-jordan",
     "title": "Jordan detailed skinned pedestrian with locomotion animations",
@@ -233,6 +246,19 @@
     "sourceSha256": "26aec78ad4f9596b497114e674fd329d125f5cc9764be4ad727e11eab797edee",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.28; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "crowd-jordan-far": {
+    "id": "crowd-jordan-far",
+    "title": "Jordan distance LOD",
+    "objectKey": "android-street/assets/2a808bf973e3d3c29e82c35502fb997557800f31f32da102719bb3e9be62831a.glb",
+    "sha256": "2a808bf973e3d3c29e82c35502fb997557800f31f32da102719bb3e9be62831a",
+    "byteSize": 3795668,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/locomotion-collection-jordan-3d-person-animated-911f1584/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/locomotion-collection-jordan-3d-person-animated-911f1584",
+    "license": "CC0-1.0",
+    "sourceSha256": "26aec78ad4f9596b497114e674fd329d125f5cc9764be4ad727e11eab797edee",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.03; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "crowd-maya": {
     "id": "crowd-maya",
     "title": "Maya detailed skinned pedestrian with locomotion animations",
@@ -245,6 +271,32 @@
     "license": "CC0-1.0",
     "sourceSha256": "fabac991096e806f87ac71013865d4e4fac38d041dd64337c0173859b8249b15",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.28; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "crowd-maya-far": {
+    "id": "crowd-maya-far",
+    "title": "Maya distance LOD",
+    "objectKey": "android-street/assets/507a949e05b8fda591a929bb5e5f766595a566df90aed68212d4a795b09cdd59.glb",
+    "sha256": "507a949e05b8fda591a929bb5e5f766595a566df90aed68212d4a795b09cdd59",
+    "byteSize": 2816380,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/locomotion-collection-maya-3d-person-animated-1499b2fd/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/locomotion-collection-maya-3d-person-animated-1499b2fd",
+    "license": "CC0-1.0",
+    "sourceSha256": "fabac991096e806f87ac71013865d4e4fac38d041dd64337c0173859b8249b15",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.03; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "crowd-sam-far": {
+    "id": "crowd-sam-far",
+    "title": "Sam distance LOD",
+    "objectKey": "android-street/assets/9bee78956871ac4a928f38159eb0cbb43d4108e44530db99080780fc41884d93.glb",
+    "sha256": "9bee78956871ac4a928f38159eb0cbb43d4108e44530db99080780fc41884d93",
+    "byteSize": 3377992,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://www.innerscene.com/api/library/locomotion-collection-sam-3d-person-animated-dc23800f/download",
+    "sourcePage": "https://www.innerscene.com/tools/library/3d-parts/locomotion-collection-sam-3d-person-animated-dc23800f",
+    "license": "CC0-1.0",
+    "sourceSha256": "b29700eeba1607d879f85f0a93a58ad458d5397ec509226826b0868b2ce40777",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.03; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "driver-character": {
     "id": "driver-character",

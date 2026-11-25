@@ -6,6 +6,9 @@ export type MarketPerson = {
   group: THREE.Group;
   setDetailedCharacter: (character: THREE.Group, animations: THREE.AnimationClip[]) => void;
   clearDetailedCharacter: (character?: THREE.Group) => void;
+  /** Low-detail realistic body shown beyond the close-up range, replacing the primitive figure. */
+  setFarCharacter: (character: THREE.Group, animations: THREE.AnimationClip[]) => void;
+  hasFarCharacter: () => boolean;
   update: (dt: number, target: THREE.Vector3, focus: THREE.Vector3, elapsed: number, showLabel?: boolean) => void;
   dispose: () => void;
 };
@@ -28,6 +31,12 @@ export function createMarketPerson(car: Vehicle, index: number, owned: boolean, 
   let walkAction: THREE.AnimationAction | null = null;
   let idleAction: THREE.AnimationAction | null = null;
   let activeAction: THREE.AnimationAction | null = null;
+  let far: THREE.Group | null = null;
+  let farMixer: THREE.AnimationMixer | null = null;
+  let farIdle: THREE.AnimationAction | null = null;
+  let farWalk: THREE.AnimationAction | null = null;
+  let farActive: THREE.AnimationAction | null = null;
+  let farClock = 0;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 192;
@@ -79,6 +88,22 @@ export function createMarketPerson(car: Vehicle, index: number, owned: boolean, 
       idleAction = idleClip ? mixer.clipAction(idleClip) : null;
     },
     clearDetailedCharacter,
+    setFarCharacter(character, animations) {
+      if (far === character) return;
+      if (far) group.remove(far);
+      farMixer?.stopAllAction();
+      far = character;
+      far.visible = false;
+      group.add(far);
+      farMixer = new THREE.AnimationMixer(far);
+      const walkClip = animations.find((clip) => /walk/i.test(clip.name));
+      const idleClip = animations.find((clip) => /idle/i.test(clip.name));
+      farWalk = walkClip ? farMixer.clipAction(walkClip) : null;
+      farIdle = idleClip ? farMixer.clipAction(idleClip) : null;
+      farActive = null;
+      farClock = index * 0.37;
+    },
+    hasFarCharacter: () => !!far,
     update(dt, target, focus, elapsed, showLabel = true) {
       const distanceSq = group.position.distanceToSquared(focus);
       group.visible = distanceSq < 80 ** 2;
@@ -91,8 +116,21 @@ export function createMarketPerson(car: Vehicle, index: number, owned: boolean, 
       group.rotation.y = Math.atan2(focus.x - group.position.x, focus.z - group.position.z) + Math.PI;
       const legs = person.userData.legs as THREE.Object3D[] | undefined;
       const closeHuman = !!detailed && distanceSq < 28 ** 2;
-      person.visible = !closeHuman;
+      const farHuman = !closeHuman && !!far;
+      person.visible = !closeHuman && !farHuman;
       if (detailed) detailed.visible = closeHuman;
+      if (far) far.visible = farHuman;
+      if (farHuman && group.visible) {
+        const nextFar = moving ? farWalk ?? farIdle : farIdle ?? farWalk;
+        if (nextFar && nextFar !== farActive) {
+          farActive?.stop();
+          nextFar.reset().play();
+          farActive = nextFar;
+        }
+        // Distant people animate at ~10 Hz to keep skinning cost low.
+        farClock += dt;
+        if (farClock >= 0.1) { farMixer?.update(farClock); farClock = 0; }
+      }
       legs?.forEach((leg, i) => { leg.rotation.x = !closeHuman && moving ? Math.sin(elapsed * 6 + i * Math.PI) * .35 : 0; });
       if (closeHuman) {
         const nextAction = moving ? walkAction ?? idleAction : idleAction ?? walkAction;
@@ -107,6 +145,8 @@ export function createMarketPerson(car: Vehicle, index: number, owned: boolean, 
     },
     dispose() {
       clearDetailedCharacter();
+      farMixer?.stopAllAction();
+      if (far) { farMixer?.uncacheRoot(far); group.remove(far); far = null; }
       texture.dispose();
       labelMaterial.dispose();
       ownedMaterials.forEach((material) => material.dispose());

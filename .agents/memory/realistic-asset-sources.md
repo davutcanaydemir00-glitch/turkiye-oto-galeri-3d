@@ -7,4 +7,6 @@ Cars: vinish.dev (CC BY 4.0) bodies replaced the boxy generic Innerscene shells 
 
 **Why:** The user asked for all cars and characters to be realistic; boxy shells and recoloured Sam clones did not meet that.
 
-**How to apply:** Keep credits in the in-game asset list in sync with the importer (CC BY requires attribution). After importing new asset ids, restart the API server — it reads the manifest at startup, so new ids return 404 until restart. Detailed people only swap in within ~28 m; farther crowd members are still primitive figures by design.
+**How to apply:** Keep credits in the in-game asset list in sync with the importer (CC BY requires attribution). After importing new asset ids, restart the API server — it reads the manifest at startup, so new ids return 404 until restart. Every crowd member uses a realistic body: full detail within ~28 m, a simplified "-far" copy of the same person beyond that. Primitive figures are only a loading/failure fallback.
+
+Gotcha: when cloning a mesh material for crowd variation, keep a single material if the source was single. A one-item material array on a mesh without geometry groups renders nothing (and its skeleton never updates), so the people silently vanished. Check visibility in a real WebGL capture, not only scene-graph flags.

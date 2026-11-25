@@ -6,8 +6,8 @@ const { createHash } = require("node:crypto");
 const memo = new Map();
 
 /** Keep every mesh/accessor/UV/material; remove unnecessary mobile texture memory. */
-function optimizeGlbImages(input, label) {
-  const hash = createHash("sha256").update(input).digest("hex");
+function optimizeGlbImages(input, label, maxSize = 1024) {
+  const hash = createHash("sha256").update(input).update(String(maxSize)).digest("hex");
   if (memo.has(hash)) return memo.get(hash);
   const jsonLength = input.readUInt32LE(12);
   const doc = JSON.parse(input.subarray(20, 20 + jsonLength).toString());
@@ -21,15 +21,15 @@ function optimizeGlbImages(input, label) {
       const view = doc.bufferViews[image.bufferView];
       const bytes = binary.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength);
       const isPng = bytes.subarray(1, 4).toString() === "PNG";
-      if (isPng && bytes.readUInt32BE(16) <= 1024 && bytes.readUInt32BE(20) <= 1024) continue;
+      if (isPng && bytes.readUInt32BE(16) <= maxSize && bytes.readUInt32BE(20) <= maxSize) continue;
       const ext = isPng ? "png" : "jpg";
       const source = path.join(temporary, `${index}.${ext}`);
       const output = path.join(temporary, `${index}-mobile.${ext}`);
       fs.writeFileSync(source, bytes);
       const [width, height, colors] = execFileSync("magick", [source, "-format", "%w %h %k", "info:"], { timeout: 30000, encoding: "utf8" }).trim().split(/\s+/).map(Number);
-      if (width <= 1024 && height <= 1024) continue;
+      if (width <= maxSize && height <= maxSize) continue;
       // Only truly uniform maps are reduced further. Two-color alpha masks are NOT uniform.
-      const size = colors === 1 ? 64 : 1024;
+      const size = colors === 1 ? 64 : maxSize;
       execFileSync("magick", [source, "-resize", `${size}x${size}>`, "-strip", "-quality", "90", "-define", "png:compression-level=9", output], { timeout: 30000 });
       replacements.set(image.bufferView, fs.readFileSync(output));
     }
