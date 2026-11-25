@@ -24,7 +24,7 @@ Replit'te **Publish** düğmesine bas. Yayın adresini not al
 2. **Package for stores → Android → Google Play** seç.
 3. Ayarlar:
    - Package ID: örneğin `com.adınız.otogaleri3d` (sonradan değiştirilemez)
-   - App name: `Türkiye Oto Galeri 3D`
+   - App name: `Drivex`
    - Display mode: `Fullscreen`, Orientation: `Landscape`
    - Signing key: **Create new** (ilk kez) — indirilen zip içindeki imza
      dosyasını (`.keystore`) ve şifreleri **güvenli bir yerde sakla**. Kaybedersen

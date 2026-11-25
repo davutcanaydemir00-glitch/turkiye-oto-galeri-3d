@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oto-galeri-shell-v2';
+const CACHE_NAME = 'oto-galeri-shell-v3';
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const SHELL = [
   BASE_PATH,

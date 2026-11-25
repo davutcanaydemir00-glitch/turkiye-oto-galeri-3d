@@ -1,4 +1,4 @@
-Türkiye Oto Galeri 3D — Third-party visual assets
+Drivex — Third-party visual assets
 
 Innerscene authored vehicle originals — CC0, public domain.
 Each source page confirms CC0. Vehicles are fetched from the same-origin

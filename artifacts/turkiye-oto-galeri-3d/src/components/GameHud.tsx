@@ -154,7 +154,7 @@ const navigation: { id: Screen; label: string; icon: typeof CarFront }[] = [
 ];
 
 const screenTitles: Record<Screen, { eyebrow: string; title: string; detail: string }> = {
-  menu: { eyebrow: 'TÜRKİYE OTO GALERİ 3D', title: 'Yolculuğa hazır.', detail: 'Bir şehir, bir garaj ve senin kuracağın bir hikâye.' },
+  menu: { eyebrow: 'DRIVEX', title: 'Yolculuğa hazır.', detail: 'Bir şehir, bir garaj ve senin kuracağın bir hikâye.' },
   drive: { eyebrow: 'İSTANBUL · SERBEST SÜRÜŞ', title: 'Yola çık.', detail: 'Şehrin ritmi senin ellerinde.' },
   market: { eyebrow: 'ARAÇ PAZARI', title: 'Fırsatı yakala.', detail: 'Galerine değer katacak araçları keşfet.' },
   garage: { eyebrow: 'ARAÇ ENVANTERİ', title: 'Garajın.', detail: 'Araçlarını yönet, doğru fiyata ilana koy.' },
@@ -334,7 +334,7 @@ export default function GameHud({
       <aside className="hud-sidebar">
         <button className="brand-lockup" onClick={() => onNavigate('drive')} data-testid="button-navigate-drive" aria-label="Sürüş ekranına git">
           <span className="brand-mark"><CarFront size={23} /></span>
-          <span className="brand-copy"><strong>TÜRKİYE <span>OTO</span></strong><small>GALERİ 3D · SİMÜLASYON</small></span>
+          <span className="brand-copy"><strong>DRIVE<span>X</span></strong><small>OTO GALERİ · SİMÜLASYON</small></span>
         </button>
         <div className="sidebar-caption">OYUN MENÜSÜ</div>
         <nav className="hud-nav" aria-label="Oyun menüsü">
@@ -360,7 +360,7 @@ export default function GameHud({
 
       <div className="hud-main">
         <header className="hud-topbar">
-          <div className="mobile-brand"><CarFront size={19} /><strong>TÜRKİYE OTO</strong></div>
+          <div className="mobile-brand"><CarFront size={19} /><strong>DRIVEX</strong></div>
           <div className="topbar-location"><MapPin size={15} /><span>{regionNames[worldPreferences.region]}, Türkiye</span><i /></div>
           <div className="topbar-meta">
             <div className="topbar-stat"><CalendarDays size={16} /><span>GÜN <strong>{day}</strong></span></div>
