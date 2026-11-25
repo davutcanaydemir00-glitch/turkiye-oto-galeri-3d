@@ -1208,7 +1208,7 @@ export default function GameWorld({
         if (marketHumanAssignments.has(person)) return;
         const character = available.pop();
         if (!character) return;
-        person.setDetailedCharacter(character, sharedPedestrianAnimations);
+        person.setDetailedCharacter(character, character.userData.crowdAnimations ?? sharedPedestrianAnimations);
         marketHumanAssignments.set(person, character);
       });
       lastMarketDetailSync = performance.now();
@@ -1252,7 +1252,8 @@ export default function GameWorld({
     };
     const cloneHumanVisual = (template: THREE.Group, variation: number) => {
       const human = SkeletonUtils.clone(template) as THREE.Group;
-      human.name = `cc0-sam-crowd-${variation}`;
+      human.name = `${template.name.replace('-skinned-visual', '')}-crowd-${variation}`;
+      human.userData.crowdAnimations = template.userData.crowdAnimations;
       const shirts = ['#466779', '#794b40', '#b4a17c', '#4c6753', '#5f5670', '#8f875e'];
       const trousers = ['#283b50', '#413f38', '#303b35'];
       human.traverse((object) => {
@@ -1288,6 +1289,76 @@ export default function GameWorld({
       human.removeFromParent();
     };
 
+    const crowdTemplateGeometries = new Set<THREE.BufferGeometry>();
+    /** Scales a skinned human to a real height, feet on the ground, facing the actor's -Z. */
+    const normalizeHumanTemplate = (gltf: { scene: THREE.Group }, name: string, height: number) => {
+      const visualRoot = SkeletonUtils.clone(gltf.scene) as THREE.Group;
+      visualRoot.name = name;
+      visualRoot.updateMatrixWorld(true);
+      const originalBounds = new THREE.Box3().setFromObject(visualRoot);
+      const originalSize = originalBounds.getSize(new THREE.Vector3());
+      const modelScale = height / Math.max(originalSize.y, 0.001);
+      visualRoot.scale.setScalar(modelScale);
+      visualRoot.position.y = -originalBounds.min.y * modelScale;
+      // Innerscene people face +Z; the movement actor advances along local -Z.
+      visualRoot.rotation.y = WALKER_MODEL_FORWARD_OFFSET;
+      visualRoot.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach((material) => {
+          const textures = new Set(Object.values(material).filter((value): value is THREE.Texture => value instanceof THREE.Texture));
+          textures.forEach((texture) => {
+            walkerTextures.add(texture);
+            if (!texture.image) return;
+            const image = texture.image as HTMLImageElement;
+            const width = Number(image.width ?? 0);
+            const height = Number(image.height ?? 0);
+            if (!width || !height || Math.max(width, height) <= 1024) return;
+            const ratio = 1024 / Math.max(width, height);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(width * ratio));
+            canvas.height = Math.max(1, Math.round(height * ratio));
+            const context = canvas.getContext('2d');
+            if (!context) return;
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            texture.image = canvas;
+            texture.needsUpdate = true;
+          });
+        });
+      });
+      return visualRoot;
+    };
+    // Additional CC0 MakeHuman-based people (same 56-bone rig and clip names as Sam)
+    // so the street and market crowd is not one person in recoloured clothes.
+    const CROWD_TEMPLATES: Array<[string, string, number]> = [
+      ['crowd-maya', 'cc0-maya-skinned-visual', 1.68],
+      ['crowd-jordan', 'cc0-jordan-skinned-visual', 1.8],
+      ['crowd-harper', 'cc0-harper-skinned-visual', 1.66],
+    ];
+    const loadCrowdTemplates = async () => {
+      const results = await Promise.allSettled(CROWD_TEMPLATES.map(async ([id, name, height]) => {
+        const asset = await loadCachedAsset(getOwnedGameAssetUrl(id), assetAbort.signal);
+        try {
+          const gltf = await new GLTFLoader().loadAsync(asset.url);
+          gltf.scene.traverse((object) => {
+            if (object instanceof THREE.Mesh) crowdTemplateGeometries.add(object.geometry);
+          });
+          const visual = normalizeHumanTemplate(gltf, name, height);
+          visual.userData.crowdAnimations = gltf.animations;
+          return visual;
+        } finally {
+          asset.release();
+        }
+      }));
+      return results.flatMap((result) => {
+        if (result.status === 'fulfilled') return [result.value];
+        if (!assetAbort.signal.aborted) console.warn('Ek yaya karakteri yüklenemedi.', result.reason);
+        return [];
+      });
+    };
+
     const loadWalker = () => {
       if (walker) return Promise.resolve();
       if (walkerLoad) return walkerLoad;
@@ -1310,42 +1381,9 @@ export default function GameWorld({
             });
             return;
           }
-          const visualRoot = SkeletonUtils.clone(gltf.scene) as THREE.Group;
-          visualRoot.name = 'cc0-sam-skinned-visual';
-          visualRoot.updateMatrixWorld(true);
-          const originalBounds = new THREE.Box3().setFromObject(visualRoot);
-          const originalSize = originalBounds.getSize(new THREE.Vector3());
-          const modelScale = 1.78 / Math.max(originalSize.y, 0.001);
-          visualRoot.scale.setScalar(modelScale);
-          visualRoot.position.y = -originalBounds.min.y * modelScale;
-          // Sam's source faces +Z; the movement actor advances along local -Z.
-          visualRoot.rotation.y = WALKER_MODEL_FORWARD_OFFSET;
-          visualRoot.traverse((object) => {
-            if (!(object instanceof THREE.Mesh)) return;
-            object.castShadow = true;
-            object.receiveShadow = true;
-            const materials = Array.isArray(object.material) ? object.material : [object.material];
-            materials.forEach((material) => {
-              const textures = new Set(Object.values(material).filter((value): value is THREE.Texture => value instanceof THREE.Texture));
-              textures.forEach((texture) => {
-                walkerTextures.add(texture);
-                if (!texture.image) return;
-                const image = texture.image as HTMLImageElement;
-                const width = Number(image.width ?? 0);
-                const height = Number(image.height ?? 0);
-                if (!width || !height || Math.max(width, height) <= 1024) return;
-                const ratio = 1024 / Math.max(width, height);
-                const canvas = document.createElement('canvas');
-                canvas.width = Math.max(1, Math.round(width * ratio));
-                canvas.height = Math.max(1, Math.round(height * ratio));
-                const context = canvas.getContext('2d');
-                if (!context) return;
-                context.drawImage(image, 0, 0, canvas.width, canvas.height);
-                texture.image = canvas;
-                texture.needsUpdate = true;
-              });
-            });
-          });
+          const visualRoot = normalizeHumanTemplate(gltf, 'cc0-sam-skinned-visual', 1.78);
+          // Start the extra realistic people now; the crowd pool waits for them.
+          const crowdTemplatesLoad = loadCrowdTemplates();
           walker = new THREE.Group();
           walker.name = 'cc0-sam-walkable-driver';
           walker.add(visualRoot);
@@ -1369,21 +1407,28 @@ export default function GameWorld({
           activeWalkerAction = initialAction ?? null;
           // Clone the already-normalized player visual: preserve its one-time
           // 1.78 m scale and forward offset, never rescale or mutate the source.
-          const detailedCrowdBudget = quality === 'high' ? 6 : quality === 'medium' ? 4 : 2;
-          const crowdWalk = gltf.animations.find((clip) => /walk/i.test(clip.name)) ?? gltf.animations[0];
-          for (let index = 0; index < detailedCrowdBudget && index < pedestrians.length; index++) {
-            const model = cloneHumanVisual(visualRoot, index);
-            const mixer = new THREE.AnimationMixer(model);
-            const action = crowdWalk ? mixer.clipAction(crowdWalk) : null;
-            action?.play();
-            streetHumanPool.push({ model, mixer, action });
-          }
-          const marketDetailBudget = quality === 'high' ? 9 : quality === 'medium' ? 8 : 4;
-          for (let index = 0; index < marketDetailBudget; index++) {
-            marketHumanPool.push(cloneHumanVisual(visualRoot, detailedCrowdBudget + index));
-          }
-          syncStreetPedestrianPool();
-          syncMarketHumanPool();
+          visualRoot.userData.crowdAnimations = gltf.animations;
+          void crowdTemplatesLoad.then((extraTemplates) => {
+            if (!active || contextLost) return;
+            const templates = [...extraTemplates, visualRoot];
+            const detailedCrowdBudget = quality === 'high' ? 6 : quality === 'medium' ? 4 : 2;
+            for (let index = 0; index < detailedCrowdBudget && index < pedestrians.length; index++) {
+              const template = templates[index % templates.length];
+              const clips = template.userData.crowdAnimations as THREE.AnimationClip[];
+              const crowdWalk = clips.find((clip) => /walk/i.test(clip.name)) ?? clips[0];
+              const model = cloneHumanVisual(template, index);
+              const mixer = new THREE.AnimationMixer(model);
+              const action = crowdWalk ? mixer.clipAction(crowdWalk) : null;
+              action?.play();
+              streetHumanPool.push({ model, mixer, action });
+            }
+            const marketDetailBudget = quality === 'high' ? 9 : quality === 'medium' ? 8 : 4;
+            for (let index = 0; index < marketDetailBudget; index++) {
+              marketHumanPool.push(cloneHumanVisual(templates[(index + 1) % templates.length], detailedCrowdBudget + index));
+            }
+            syncStreetPedestrianPool();
+            syncMarketHumanPool();
+          });
           if (resumePose?.onFoot) {
             walker.position.set(
               clamp(resumePose.footX, -worldBounds + 2, worldBounds - 2),
@@ -2363,6 +2408,7 @@ export default function GameWorld({
       loadedSkyHdr?.dispose();
       loadedSurfaceTextures.forEach((texture) => texture.dispose());
       walkerTextures.forEach((texture) => texture.dispose());
+      crowdTemplateGeometries.forEach((geometry) => geometry.dispose());
       renderer.forceContextLoss();
       renderer.dispose();
       renderer.domElement.remove();

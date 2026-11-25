@@ -61,8 +61,20 @@ export function resolveCabinProfile(
   height: number,
   _length: number,
   glazingBounds?: THREE.Box3,
+  steeringAnchor?: THREE.Vector3,
 ): CabinProfile {
-  const spec = SPECS[assetId];
+  const baseSpec = SPECS[assetId];
+  // A modelled steering wheel is the reliable driver reference; the eye sits
+  // above and behind it (forward is -Z) and the seat follows.
+  const spec: CabinSpec = steeringAnchor ? {
+    ...baseSpec,
+    eye: [steeringAnchor.x, steeringAnchor.y + 0.36, steeringAnchor.z + 0.52],
+    steering: [steeringAnchor.x, steeringAnchor.y, steeringAnchor.z],
+    frontSeatZ: steeringAnchor.z + 0.52,
+    ceiling: Math.max(baseSpec.ceiling, steeringAnchor.y + 0.5),
+    canopyY: Math.max(baseSpec.canopyY, steeringAnchor.y + 0.5),
+    z: [Math.min(baseSpec.z[0], steeringAnchor.z - 0.5), Math.max(baseSpec.z[1], steeringAnchor.z + 1.4)],
+  } : baseSpec;
   let minZ = spec.z[0];
   let maxZ = spec.z[1];
   let maxY = spec.ceiling;

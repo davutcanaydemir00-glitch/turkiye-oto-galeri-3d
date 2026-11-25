@@ -46,6 +46,9 @@ const models = {
   "city-tower": ["residential-tower-ab650cbf", "Balconied residential tower"],
   "city-olive": ["mature-olive-tree-bc261a43", "Detailed mature olive tree"],
   "driver-character": ["locomotion-collection-sam-3d-person-animated-dc23800f", "Sam detailed skinned driver with seven locomotion animations"],
+  "crowd-maya": ["locomotion-collection-maya-3d-person-animated-1499b2fd", "Maya detailed skinned pedestrian with locomotion animations"],
+  "crowd-harper": ["locomotion-collection-harper-3d-person-animated-797e1e2a", "Harper detailed skinned pedestrian with locomotion animations"],
+  "crowd-jordan": ["locomotion-collection-jordan-3d-person-animated-911f1584", "Jordan detailed skinned pedestrian with locomotion animations"],
 };
 const downloadCache = new Map();
 async function download(url) {
@@ -100,9 +103,42 @@ async function main() {
     sourceUrl: "https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/screenshots/webgl_materials_car.jpg",
     license: "CC-BY-4.0",
   });
+  // Realistic CC BY 4.0 vehicle bodies by vinish.dev, replacing the boxy
+  // generic shells. Each has Body + four named wheel nodes and a full cabin.
+  const vinish = {
+    sedan: ["realistic-cars/executive-sedan", "Executive Sedan"],
+    hatch: ["realistic-cars/hot-hatchback", "Hot Hatchback"],
+    suv: ["realistic-cars/luxury-suv", "Luxury SUV"],
+    "compact-suv": ["electric-cars-and-chargers/ev-crossover", "EV Crossover"],
+    coupe: ["realistic-cars/rear-engine-sports-coupe", "Rear-Engine Sports Coupe"],
+    jdm: ["drift-and-drag-cars/pro-drift-coupe", "Pro Drift Coupe"],
+    "grand-tourer": ["realistic-cars/grand-tourer", "Grand Tourer"],
+    hypercar: ["realistic-cars/mid-engine-supercar", "Mid-Engine Supercar"],
+    classic: ["muscle-cars/muscle-sedan", "Muscle Sedan"],
+    estate: ["muscle-cars/muscle-wagon", "Muscle Wagon"],
+    pickup: ["offroad-4x4s/desert-prerunner", "Desert Pre-Runner"],
+    "pickup-covered": ["offroad-4x4s/overland-pickup", "Overland Pickup"],
+    van: ["vans/panel-van", "Panel Van"],
+    "passenger-van": ["vans/passenger-van", "Passenger Van"],
+  };
+  for (const [assetId, [modelPath, title]] of Object.entries(vinish)) {
+    const category = modelPath.split("/")[0];
+    const sourcePage = `https://vinish.dev/free-3d-models/${category}`;
+    Object.assign(entries.find(entry => entry.id === `vehicle-${assetId}`), {
+      title: `"${title}" by vinish.dev`, sourcePage, license: "CC-BY-4.0",
+      sourceUrl: `https://vinish-models.pages.dev/${modelPath}.glb`, triangleRatio: 0.5,
+    });
+    Object.assign(entries.find(entry => entry.id === `preview-${assetId}`), {
+      title: `"${title}" by vinish.dev source preview`, sourcePage, license: "CC-BY-4.0",
+      sourceUrl: `https://vinish-models.pages.dev/${modelPath}.webp`, convertToJpeg: true,
+    });
+  }
   Object.assign(entries.find(entry => entry.id === "driver-character"), {
     triangleRatio: 0.28,
   });
+  for (const id of ["crowd-maya", "crowd-harper", "crowd-jordan"]) {
+    Object.assign(entries.find(entry => entry.id === id), { triangleRatio: 0.28 });
+  }
   for (const [prefix, polyId] of [["pavement", "pavement_02"], ["concrete", "concrete_wall_006"], ["brick", "red_brick_03"], ["asphalt", "asphalt_02"]]) {
     if (only && !only.split(",").some(id => id.startsWith(`${prefix}-`))) continue;
     const response = await fetch(`https://api.polyhaven.com/files/${polyId}`);
@@ -134,7 +170,7 @@ async function main() {
     while (cursor < selectedEntries.length) {
       const entry = selectedEntries[cursor++];
       const previous = previousManifest[entry.id];
-      const sourceBytes = previous?.sourceUrl === entry.sourceUrl && !entry.decodeDraco && !entry.triangleRatio
+      const sourceBytes = previous?.sourceUrl === entry.sourceUrl && !entry.decodeDraco && !entry.triangleRatio && !entry.convertToJpeg
         ? await fs.readFile(path.join(staging, `${entry.id}.${entry.ext}`)).catch(() => download(entry.sourceUrl))
         : await download(entry.sourceUrl);
       const sourceSha256 = previous?.sourceUrl === entry.sourceUrl && previous?.sourceSha256
@@ -163,7 +199,11 @@ async function main() {
         }
         modelBytes = Buffer.from(await io.writeBinary(document));
       }
-      const bytes = entry.ext === "glb" ? optimizeGlbImages(modelBytes, entry.id) : sourceBytes;
+      let bytes = entry.ext === "glb" ? optimizeGlbImages(modelBytes, entry.id) : sourceBytes;
+      if (entry.convertToJpeg) {
+        const { execFileSync } = require("node:child_process");
+        bytes = execFileSync("magick", ["-", "-background", "#e9ecee", "-flatten", "-quality", "88", "jpg:-"], { input: sourceBytes, timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
+      }
       if (entry.ext === "glb" && (bytes.length < 20 || bytes.toString("ascii", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length)) throw new Error(`Invalid actual GLB: ${entry.id}`);
       if (entry.ext === "jpg" && !(bytes[0] === 255 && bytes[1] === 216)) throw new Error(`Invalid JPEG: ${entry.id}`);
       if (entry.ext === "hdr" && !/^#\?(RADIANCE|RGBE)/.test(bytes.subarray(0, 20).toString())) throw new Error(`Invalid HDR: ${entry.id}`);

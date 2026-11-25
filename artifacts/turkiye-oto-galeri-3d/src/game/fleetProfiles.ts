@@ -78,24 +78,29 @@ export function getDefaultFleetProfile(assetId: FleetAssetId) {
 
 export function getFleetProfileLabel(profile: VehicleVisualProfile) {
   const entry = profiles[profile];
-  const baseLabels: Record<FleetAssetId, string> = {
-    estate: 'Innerscene station wagon',
-    coupe: 'Innerscene iki kapılı coupe',
-    jdm: 'Innerscene 90’lar Japon tarzı spor coupe',
-    'grand-tourer': 'Innerscene önden motorlu GT',
-    'compact-suv': 'Innerscene kompakt SUV',
-    sedan: 'Innerscene dört kapılı sedan',
-    hatch: 'Innerscene beş kapılı kompakt',
-    suv: 'Innerscene crossover SUV',
-    pickup: 'Innerscene açık kasalı pickup',
-    van: 'Innerscene yüksek tavanlı panelvan',
-    classic: 'Innerscene klasik sedan',
-    sport: 'Innerscene orta motorlu süper otomobil · CC0',
-    hypercar: 'Innerscene orta motorlu süper otomobil · CC0',
-    'passenger-van': 'Innerscene yan camlı yolcu vanı',
-    'pickup-covered': 'Innerscene tonneau kapaklı pickup',
-  };
-  return `${baseLabels[entry.assetId]} · ${entry.trimLabel}`;
+  return getFleetAssetLabelText(entry.assetId) + ` · ${entry.trimLabel}`;
+}
+
+const ASSET_LABELS: Record<FleetAssetId, string> = {
+  estate: 'Uzun gövdeli station wagon · vinish.dev',
+  coupe: 'Arkadan motorlu spor coupe · vinish.dev',
+  jdm: 'Drift spor coupe · vinish.dev',
+  'grand-tourer': 'Önden motorlu Grand Tourer · vinish.dev',
+  'compact-suv': 'Elektrikli crossover · vinish.dev',
+  sedan: 'Lüks yönetici sedanı · vinish.dev',
+  hatch: 'Sıcak hatchback · vinish.dev',
+  suv: 'Lüks SUV · vinish.dev',
+  pickup: 'Arazi pickup · vinish.dev',
+  van: 'Panelvan · vinish.dev',
+  classic: 'Klasik muscle sedan · vinish.dev',
+  sport: 'Ferrari 458 Italia · vicent091036 · CC BY 4.0',
+  hypercar: 'Orta motorlu süper otomobil · vinish.dev',
+  'passenger-van': 'Yolcu vanı · vinish.dev',
+  'pickup-covered': 'Overland pickup · vinish.dev',
+};
+
+export function getFleetAssetLabelText(id: FleetAssetId) {
+  return ASSET_LABELS[id];
 }
 
 function addBox(

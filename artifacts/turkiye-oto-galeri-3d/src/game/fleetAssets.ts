@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DEFAULT_VISUAL_PROFILE } from './types';
 import type { VehicleClass, VehicleCosmetics, VehicleVisualProfile } from './types';
 import { loadCachedAsset } from './realismAssets';
-import { addFleetTrimKit, getDefaultFleetProfile, getFleetProfile } from './fleetProfiles';
+import { addFleetTrimKit, getDefaultFleetProfile, getFleetAssetLabelText, getFleetProfile } from './fleetProfiles';
 import type { FleetAssetId } from './fleetProfiles';
 import { resolveCabinProfile } from './vehicleCabin';
 import type { CabinProfile } from './vehicleCabin';
@@ -14,21 +14,22 @@ import { isNearUniformRgba } from './paintPixels.js';
 export type { FleetAssetId } from './fleetProfiles';
 
 const targetLengths: Record<FleetAssetId, number> = {
-  estate: 4.791,
-  coupe: 4.543,
-  jdm: 4.493,
-  'grand-tourer': 4.84,
-  'compact-suv': 4.493,
-  sedan: 4.55,
-  hatch: 4.05,
-  suv: 4.65,
-  pickup: 5.15,
-  van: 4.75,
-  classic: 4.8,
+  // Real-world metres of the vinish.dev source bodies (mirrors excluded).
+  estate: 5.05,
+  coupe: 4.33,
+  jdm: 4.75,
+  'grand-tourer': 4.78,
+  'compact-suv': 4.6,
+  sedan: 5.0,
+  hatch: 4.22,
+  suv: 4.9,
+  pickup: 5.6,
+  van: 5.5,
+  classic: 5.05,
   sport: 4.631,
   hypercar: 4.631,
-  'passenger-van': 5.05,
-  'pickup-covered': 5.15,
+  'passenger-van': 5.6,
+  'pickup-covered': 5.65,
 };
 
 const basePrefix = import.meta.env.BASE_URL || '/';
@@ -39,24 +40,7 @@ export function getFleetAssetId(category: VehicleClass) {
 }
 
 export function getFleetAssetLabel(id: FleetAssetId) {
-  const labels: Record<FleetAssetId, string> = {
-    estate: 'Innerscene station wagon',
-    coupe: 'Innerscene iki kapılı coupe',
-    jdm: 'Innerscene 90’lar Japon tarzı spor coupe',
-    'grand-tourer': 'Innerscene önden motorlu GT',
-    'compact-suv': 'Innerscene kompakt SUV',
-    sedan: 'Innerscene dört kapılı sedan',
-    hatch: 'Innerscene beş kapılı kompakt',
-    suv: 'Innerscene crossover SUV',
-    pickup: 'Innerscene açık kasalı pickup',
-    van: 'Innerscene yüksek tavanlı panelvan',
-    classic: 'Innerscene klasik sedan',
-    sport: 'Ferrari 458 Italia · vicent091036 · CC BY 4.0',
-    hypercar: 'Innerscene orta motorlu süper otomobil · CC0',
-    'passenger-van': 'Innerscene yan camlı yolcu vanı',
-    'pickup-covered': 'Innerscene tonneau kapaklı pickup',
-  };
-  return labels[id];
+  return getFleetAssetLabelText(id);
 }
 
 export function getFleetAssetIdForProfile(profile: VehicleVisualProfile) {
@@ -75,7 +59,7 @@ export function getFleetAssetPreviewUrl(id: FleetAssetId) {
   return `${basePath}api/vehicle-assets/${id}/preview?v=${FLEET_MODEL_REVISION}`;
 }
 
-export const FLEET_MODEL_REVISION = 'authored-curved-sport-v3';
+export const FLEET_MODEL_REVISION = 'vinish-realistic-fleet-v1';
 
 type AssetRole = 'paint' | 'brake' | 'headlight' | 'ordinary';
 type GeometryPart = { geometry: THREE.BufferGeometry; material: THREE.Material; role: AssetRole };
@@ -240,10 +224,12 @@ function materialRole(material: THREE.Material, objectName: string, id: FleetAss
   const surfaceName = `${materialName} ${objectName}`.toLowerCase();
   const isPaintSurface = /paint|body[_\s.-]*(?:color|paint|work)|car[_\s.-]*body/.test(surfaceName);
   const isNonPaintSurface = /glass|window|glazing|rubber|tire|tyre|wheel|rim|seat|interior|dashboard/.test(surfaceName);
+  // Two-tone muscle bodies keep their black roof/stripes; the main panel takes the chosen paint.
+  if ((id === 'classic' || id === 'estate') && materialName === 'paint_black') return 'ordinary';
   if ((/paint|body[_\s.-]*color/.test(materialName) || isPaintSurface && !isNonPaintSurface)
     || (id === 'classic' && /^(blue|body blue|car blue)$/.test(materialName))) return 'paint';
-  if (/red.?lens|brake.?light|taillight|tail.?lamp/.test(name)) return 'brake';
-  if (/clear.?lens|head.?lamp|head.?light|headlightcovers|projector|fog.?lamp/.test(name)) return 'headlight';
+  if (/red.?lens|lens.?red|led.?red|brake.?light|taillight|tail.?lamp/.test(name) || /^lamp_red$/.test(materialName)) return 'brake';
+  if (/clear.?lens|head.?lamp|head.?light|headlightcovers|projector|fog.?lamp/.test(name) || /^(?:led|lens)$/.test(materialName)) return 'headlight';
   return 'ordinary';
 }
 
@@ -341,7 +327,8 @@ function collectRecords(root: THREE.Group) {
 }
 
 function collectWheelCenters(root: THREE.Group, records: MeshRecord[]) {
-  const named = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']
+  const named = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr',
+    'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR', 'Wheel_Front_L', 'Wheel_Front_R', 'Wheel_Rear_L', 'Wheel_Rear_R']
     .map((name) => root.getObjectByName(name))
     .filter((object): object is THREE.Object3D => !!object);
   const namedCenters = named
@@ -482,7 +469,7 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
   }));
   for (const record of records) {
     const lowerName = `${record.name} ${record.materialNames.join(' ')}`.toLowerCase();
-    const isLiner = /wheelhouse|inner liner|wheel well/.test(lowerName);
+    const isLiner = /wheelhouse|inner liner|wheel well|spare[\s_.-]*wheel|steering[\s_.-]*wheel/.test(lowerName);
     const isWheelPart = !isLiner && /(tyre|tire|wheel|rim|spoke|lug|valve|rotor|caliper|hub|center.?cap|tread|brake|disc)/.test(lowerName);
     let wheelIndex = -1;
     if (isWheelPart && wheels.length === 4) {
@@ -544,7 +531,17 @@ function prepareTemplate(id: FleetAssetId, source: THREE.Group): FleetTemplate {
   }
   if (!glazingBounds.isEmpty()) glazingBounds.translate(new THREE.Vector3(0, groundCorrection, 0));
   const size = new THREE.Vector3(extent.x * factor, extent.y * factor, extent.z * factor);
-  const cabinProfile = resolveCabinProfile(id, size.x, size.y, size.z, glazingBounds);
+  // Authored cabins carry a Steering_Wheel node: seat the driver camera behind it.
+  const steeringNode = source.getObjectByName('Steering_Wheel');
+  let steeringAnchor: THREE.Vector3 | undefined;
+  if (steeringNode) {
+    const steeringBounds = new THREE.Box3().setFromObject(steeringNode);
+    if (!steeringBounds.isEmpty()) {
+      steeringAnchor = steeringBounds.getCenter(new THREE.Vector3());
+      steeringAnchor.y += groundCorrection;
+    }
+  }
+  const cabinProfile = resolveCabinProfile(id, size.x, size.y, size.z, glazingBounds, steeringAnchor);
   normalizer.remove(source);
   source.traverse((object) => {
     if (object instanceof THREE.Mesh) object.geometry.dispose();
