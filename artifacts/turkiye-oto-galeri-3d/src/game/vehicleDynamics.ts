@@ -57,7 +57,17 @@ export type MotionInput = {
   left: boolean;
   right: boolean;
   handbrake?: boolean;
+  /** Analog steering from the touch wheel, -1 (left) … 1 (right). Overrides left/right when set. */
+  steer?: number;
+  /**
+   * Selected transmission position. Omitted = classic arcade behaviour (brake
+   * reverses after stopping). D never reverses, R drives backwards on throttle,
+   * N coasts.
+   */
+  gear?: DriveGear;
 };
+
+export type DriveGear = 'D' | 'N' | 'R';
 
 export type MotionState = { velocity: number; steering: number };
 
@@ -73,7 +83,19 @@ export function stepVehicleMotion(
   const handling = getVehicleHandling(vehicle, wetness);
   let velocity = clamp(finite(state.velocity, 0), -handling.reverseMaxMps, handling.maxSpeedMps);
   const previous = velocity;
-  if (input.throttle && !input.brake) {
+  if (input.gear) {
+    if (input.brake || (input.gear === 'D' && velocity < 0 && input.throttle) || (input.gear === 'R' && velocity > 0 && input.throttle)) {
+      // Brake, or throttle against the current direction, slows towards a stop and holds it.
+      velocity = Math.sign(velocity) * Math.max(0, Math.abs(velocity) - handling.brakingMps2 * dt);
+    } else if (input.throttle && input.gear === 'D') {
+      velocity += handling.accelerationMps2 * Math.min(1, handling.grip / 0.95) * dt;
+    } else if (input.throttle && input.gear === 'R') {
+      velocity -= handling.reverseAccelerationMps2 * dt;
+    } else {
+      const drag = (handling.rollingDrag + 0.00026 * velocity * velocity) * dt;
+      velocity = Math.sign(velocity) * Math.max(0, Math.abs(velocity) - drag);
+    }
+  } else if (input.throttle && !input.brake) {
     if (velocity < 0) velocity = Math.min(0, velocity + handling.brakingMps2 * dt);
     else {
       const traction = Math.min(1, handling.grip / 0.95);
@@ -92,7 +114,10 @@ export function stepVehicleMotion(
     velocity = Math.sign(velocity) * Math.max(0, Math.abs(velocity) - 5.8 * handling.grip * dt);
   }
   velocity = clamp(velocity, -handling.reverseMaxMps, handling.maxSpeedMps);
-  const targetSteering = Number(input.right) - Number(input.left);
+  const digitalSteering = Number(input.right) - Number(input.left);
+  const targetSteering = digitalSteering !== 0 || input.steer === undefined
+    ? digitalSteering
+    : clamp(finite(input.steer, 0), -1, 1);
   const oldSteering = clamp(finite(state.steering, 0), -1, 1);
   const steering = oldSteering + (targetSteering - oldSteering)
     * (1 - Math.exp(-handling.steeringResponse * dt));

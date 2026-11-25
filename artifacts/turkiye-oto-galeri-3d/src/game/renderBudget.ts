@@ -20,3 +20,60 @@ export function effectiveRenderPixelRatio(
   const pixelBudgetRatio = Math.sqrt(Math.max(1, maxRenderPixels) / (safeWidth * safeHeight));
   return Math.min(deviceRatio, presetRatio, pixelBudgetRatio);
 }
+
+export type GovernorDecision = { scale: number; throttleShadows: boolean; averageMs: number };
+
+/**
+ * Watches real frame times in ~1.5 s windows and returns a new render scale only
+ * when it changes. Slow windows (below ~40 fps) step resolution down; several
+ * fast windows (above ~55 fps) step it back up. Long gaps (tab hidden, GC pause
+ * while loading) are ignored so one hitch does not permanently blur the game.
+ */
+export function createFrameRateGovernor(options: { min?: number; slowMs?: number; fastMs?: number; windowMs?: number } = {}) {
+  const min = options.min ?? 0.55;
+  const slowMs = options.slowMs ?? 25;
+  const fastMs = options.fastMs ?? 18;
+  const windowMs = options.windowMs ?? 1500;
+  let scale = 1;
+  let throttleShadows = false;
+  let windowStart = -1;
+  let total = 0;
+  let count = 0;
+  let fastWindows = 0;
+  let slowWindows = 0;
+  return {
+    sample(frameMs: number, now: number): GovernorDecision | null {
+      if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 250) return null;
+      if (windowStart < 0) windowStart = now;
+      total += frameMs;
+      count += 1;
+      if (now - windowStart < windowMs || count < 20) return null;
+      const averageMs = total / count;
+      windowStart = now;
+      total = 0;
+      count = 0;
+      const previousScale = scale;
+      const previousShadows = throttleShadows;
+      if (averageMs > slowMs) {
+        fastWindows = 0;
+        slowWindows += 1;
+        if (scale > min) scale = Math.max(min, Math.round(scale * 0.85 * 100) / 100);
+        else if (slowWindows >= 2) throttleShadows = true;
+      } else if (averageMs < fastMs) {
+        slowWindows = 0;
+        fastWindows += 1;
+        if (fastWindows >= 3) {
+          fastWindows = 0;
+          if (throttleShadows) throttleShadows = false;
+          else scale = Math.min(1, Math.round(scale * 1.1 * 100) / 100);
+        }
+      } else {
+        slowWindows = 0;
+        fastWindows = 0;
+      }
+      return scale !== previousScale || throttleShadows !== previousShadows
+        ? { scale, throttleShadows, averageMs }
+        : null;
+    },
+  };
+}

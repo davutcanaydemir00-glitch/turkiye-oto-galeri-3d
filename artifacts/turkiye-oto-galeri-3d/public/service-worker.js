@@ -1,9 +1,12 @@
-const CACHE_NAME = 'oto-galeri-shell-v1';
+const CACHE_NAME = 'oto-galeri-shell-v2';
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const SHELL = [
   BASE_PATH,
   new URL('manifest.webmanifest', self.location.href).pathname,
   new URL('icon.svg', self.location.href).pathname,
+  new URL('icons/icon-192.png', self.location.href).pathname,
+  new URL('icons/icon-512.png', self.location.href).pathname,
+  new URL('privacy.html', self.location.href).pathname,
 ];
 
 self.addEventListener('install', (event) => {

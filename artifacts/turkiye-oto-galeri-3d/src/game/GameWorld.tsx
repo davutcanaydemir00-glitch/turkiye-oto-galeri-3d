@@ -19,7 +19,8 @@ import { buildVehicle, createCity, createEnvironment, createPedestrian, createSk
 import { disposeVehicleMaterials, isSharedVehicleGeometry } from './vehicleGeometry';
 import { initialTrafficPosition, isImpactEligible, trafficPositionAt } from './driveSafety';
 import { advanceCityTraffic, advanceTrafficClock, cityTrafficPhaseForPosition, trafficWheelRollRadians, wrapTrafficZ } from './trafficMotion';
-import { getEngineTelemetry, getVehicleHandling, stepVehicleMotion } from './vehicleDynamics';
+import { getEngineTelemetry, getVehicleHandling, stepVehicleMotion, type DriveGear } from './vehicleDynamics';
+import { SteeringWheel } from './SteeringWheel';
 import { VehicleEngineAudio } from './engineAudio';
 import { addCityTrafficSignals, createNonCityRegion, getRegionLabel, getRoadCenter } from './worldRegions';
 import { resolveGraphicsQuality } from './worldPreferences';
@@ -44,7 +45,7 @@ import {
   snapshotParkedVehiclePose,
   WALKER_MODEL_FORWARD_OFFSET,
 } from './journeyRules';
-import { effectiveRenderPixelRatio, MAX_RENDER_PIXELS } from './renderBudget';
+import { createFrameRateGovernor, effectiveRenderPixelRatio, MAX_RENDER_PIXELS } from './renderBudget';
 import {
   clearFleetLoadError,
   createFleetVehicle,
@@ -205,6 +206,13 @@ export default function GameWorld({
   const fuelRef = useRef(vehicle.fuel);
   const touchControls = useRef(new Set<TouchControl>());
   const touchPointers = useRef(new Map<number, TouchControl>());
+  const analogSteerRef = useRef(0);
+  const [driveGear, setDriveGearState] = useState<DriveGear>('D');
+  const driveGearRef = useRef<DriveGear>('D');
+  const setDriveGear = useCallback((gear: DriveGear) => {
+    driveGearRef.current = gear;
+    setDriveGearState(gear);
+  }, []);
   const audioContextRef = useRef<AudioContext | null>(null);
   const hornGainsRef = useRef(new Set<GainNode>());
   const engineAudioRef = useRef<VehicleEngineAudio | null>(null);
@@ -411,6 +419,8 @@ export default function GameWorld({
     setModelStatus('loading');
     setSceneAssetWarning(false);
     setSceneAssetsLoading(false);
+    // Dynamic resolution: drops when frames are slow so phones stay responsive.
+    let adaptiveScale = 1;
     const pixelRatioForHost = (width: number, height: number) =>
       effectiveRenderPixelRatio(
         width,
@@ -418,7 +428,8 @@ export default function GameWorld({
         window.devicePixelRatio || 1,
         qualityConfig.pixelRatio,
         qualityConfig.maxRenderPixels,
-      );
+      ) * adaptiveScale;
+    const frameSampler = createFrameRateGovernor();
     let renderWidth = Math.max(host.clientWidth, 1);
     let renderHeight = Math.max(host.clientHeight, 1);
     let currentRenderPixelRatio = pixelRatioForHost(renderWidth, renderHeight);
@@ -1739,6 +1750,11 @@ export default function GameWorld({
       if (key === 'c' && !event.repeat) {
         cycleCamera();
       }
+      if ((key === 'q' || key === 'e') && !event.repeat && !onFootRef.current) {
+        const order: DriveGear[] = ['R', 'N', 'D'];
+        const index = order.indexOf(driveGearRef.current) + (key === 'e' ? 1 : -1);
+        setDriveGear(order[Math.max(0, Math.min(order.length - 1, index))]);
+      }
       if (key === 'r' && !event.repeat && !onFootRef.current) {
         player.position.copy(spawn);
         player.rotation.y = 0;
@@ -1851,9 +1867,26 @@ export default function GameWorld({
     const tick = (now: number) => {
       if (contextLost) return;
       animationId = requestAnimationFrame(tick);
-      const dt = Math.min((now - lastFrame) / 1000, 0.05);
+      const rawFrameMs = now - lastFrame;
+      const dt = Math.min(rawFrameMs / 1000, 0.05);
       lastFrame = now;
       visualCycleElapsedMs += dt * 1000;
+      const governor = frameSampler.sample(rawFrameMs, now);
+      if (governor) {
+        adaptiveScale = governor.scale;
+        // Under sustained load, refresh shadows every third frame instead of every frame.
+        renderer.shadowMap.autoUpdate = !governor.throttleShadows;
+        const ratio = pixelRatioForHost(renderWidth, renderHeight);
+        if (Math.abs(ratio - currentRenderPixelRatio) > 0.01) {
+          renderer.setPixelRatio(ratio);
+          renderer.setSize(renderWidth, renderHeight);
+          currentRenderPixelRatio = ratio;
+        }
+        const statsElement = host.closest<HTMLElement>('.world-frame') ?? host;
+        statsElement.dataset.renderScale = adaptiveScale.toFixed(2);
+        statsElement.dataset.frameMs = governor.averageMs.toFixed(1);
+      }
+      if (!renderer.shadowMap.autoUpdate && Math.round(now / 16.7) % 3 === 0) renderer.shadowMap.needsUpdate = true;
       if (cityAssetController && now - lastCityAssetFocus >= 400) {
         cityAssetController.updateFocus(player.position);
         lastCityAssetFocus = now;
@@ -2056,10 +2089,11 @@ export default function GameWorld({
         const right =
           keys.has('d') || keys.has('arrowright') || touch.has('right');
         const handbrake = keys.has(' ') || touch.has('handbrake');
+        const analogSteer = analogSteerRef.current;
 
         const motion = stepVehicleMotion(
           { velocity, steering },
-          { throttle, brake, left, right, handbrake },
+          { throttle, brake, left, right, handbrake, steer: analogSteer, gear: driveGearRef.current },
           dynamics,
           dt,
           preferences.weather === 'rain' ? 0.82 : 0,
@@ -2101,7 +2135,7 @@ export default function GameWorld({
             collisionLatched = true;
             crashCallback.current();
           }
-        } else if (!collided && !throttle && !brake && !left && !right) {
+        } else if (!collided && !throttle && !brake && !left && !right && Math.abs(analogSteer) < 0.05) {
           collisionLatched = false;
         }
 
@@ -2608,7 +2642,10 @@ export default function GameWorld({
       if (activeRef.current && !document.hidden && fuelRef.current > 0) {
         const motion = stepVehicleMotion(
           { velocity, steering },
-          { throttle, brake, left, right, handbrake: keys.has(' ') || touchControls.current.has('handbrake') },
+          {
+            throttle, brake, left, right, handbrake: keys.has(' ') || touchControls.current.has('handbrake'),
+            steer: analogSteerRef.current, gear: driveGearRef.current,
+          },
           vehicleDynamicsRef.current,
           dt,
           preferencesRef.current.weather === 'rain' ? 0.82 : 0,
@@ -3065,26 +3102,7 @@ export default function GameWorld({
           </div>
         ) : (
         <div className="touch-steering">
-          <button
-            aria-label="Sola dön"
-            data-testid="drive-left"
-            onPointerDown={(event) => setControl(event, 'left')}
-            onPointerUp={releaseControl}
-            onPointerCancel={releaseControl}
-            onLostPointerCapture={releaseControl}
-          >
-            ←
-          </button>
-          <button
-            aria-label="Sağa dön"
-            data-testid="drive-right"
-            onPointerDown={(event) => setControl(event, 'right')}
-            onPointerUp={releaseControl}
-            onPointerCancel={releaseControl}
-            onLostPointerCapture={releaseControl}
-          >
-            →
-          </button>
+          <SteeringWheel steerRef={analogSteerRef} onEngage={() => void unlockAudio()} />
         </div>
         )}
         <button
@@ -3098,6 +3116,24 @@ export default function GameWorld({
         >
           {onFoot ? 'YAYA' : 'KORNA'}
         </button>
+        {!onFoot && (
+          <div className="gear-selector" role="radiogroup" aria-label="Vites" data-testid="drive-gear-selector">
+            {(['D', 'N', 'R'] as const).map((gear) => (
+              <button
+                key={gear}
+                type="button"
+                role="radio"
+                aria-checked={driveGear === gear}
+                aria-label={gear === 'D' ? 'İleri vites' : gear === 'N' ? 'Boş vites' : 'Geri vites'}
+                className={driveGear === gear ? 'is-active' : ''}
+                data-testid={`drive-gear-${gear.toLowerCase()}`}
+                onPointerDown={(event) => { event.preventDefault(); setDriveGear(gear); }}
+              >
+                {gear}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="touch-pedals">
           <button
             aria-label={onFoot ? 'Geri yürü' : 'Fren'}
@@ -3151,7 +3187,7 @@ export default function GameWorld({
       <div className="world-key-hint" aria-hidden="true">
         {webGlFailed
           ? 'WASD sürüş · H korna · R kurtarma'
-          : 'WASD sürüş · C kamera · H korna · R kurtarma'}
+          : 'WASD sürüş · Q/E vites · C kamera · H korna · R kurtarma'}
       </div>
       {creditsOpen && (
         <div className="asset-credits-backdrop" role="presentation" onClick={() => setCreditsOpen(false)}>
@@ -3169,6 +3205,7 @@ export default function GameWorld({
               </article>
             ))}
             <a className="asset-credit-file-link" href={`${import.meta.env.BASE_URL}asset-credits.txt`} target="_blank" rel="noreferrer">Tam atıf dosyasını aç</a>
+            <a className="asset-credit-file-link" href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">Gizlilik politikası</a>
             <small className="asset-concept-note">50 model ve donanım seçeneği, 10 lisanslı temel 3D gövdeyle sunulur. Bazı seçenekler gövdeyi fiziksel trim geometrileriyle paylaşır; performans değerleri seçili galeri aracına aittir.</small>
           </section>
         </div>
