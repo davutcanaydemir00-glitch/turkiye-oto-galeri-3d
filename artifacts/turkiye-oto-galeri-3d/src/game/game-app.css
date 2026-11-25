@@ -2533,3 +2533,72 @@
 @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
   .drive-controls { display: none; }
 }
+
+/* ---------- Dealership computer (drivex ilan) ---------- */
+.dealer-computer-prompt { position: absolute; z-index: 16; left: 50%; bottom: 120px; transform: translateX(-50%); padding: 12px 18px; border: 1px solid #d9bc78; border-radius: 6px; background: #172c28f2; color: #f6eed9; font-weight: 800; font-size: 12px; letter-spacing: .06em; pointer-events: auto; }
+.dealer-site-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #05090bb8; pointer-events: auto; padding: 10px; }
+.dealer-site { width: min(1040px, 100%); height: min(640px, 100%); display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: #f3f4f6; color: #1c2126; box-shadow: 0 30px 80px #0009; border: 10px solid #1b1f22; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.dealer-site-header { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: #b9412c; color: #fff; }
+.dealer-site-brand { display: flex; align-items: baseline; gap: 4px; font-size: 22px; }
+.dealer-site-brand b { font-weight: 900; letter-spacing: -.02em; }
+.dealer-site-brand span { font-size: 13px; opacity: .85; }
+.dealer-site-header nav { display: flex; gap: 4px; flex: 1; }
+.dealer-site-header nav button { border: 0; border-radius: 4px; padding: 8px 12px; background: transparent; color: #ffe9e2; font-weight: 700; font-size: 13px; }
+.dealer-site-header nav button.active { background: #fff; color: #b9412c; }
+.dealer-site-header nav em { font-style: normal; opacity: .7; margin-left: 4px; }
+.dealer-site-balance { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.dealer-site-balance small { font-size: 10px; opacity: .8; }
+.dealer-site-close { border: 0; background: #0003; color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 22px; line-height: 1; }
+.dealer-site-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dealer-site-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; background: #fff; border-bottom: 1px solid #dde1e5; }
+.dealer-site-toolbar input, .dealer-site-toolbar select { border: 1px solid #c8ced4; border-radius: 4px; padding: 8px 10px; font-size: 13px; background: #fff; color: #1c2126; }
+.dealer-site-toolbar input { flex: 1; min-width: 160px; }
+.dealer-site-toolbar small { color: #59626b; font-size: 12px; flex-basis: 100%; }
+.dealer-site-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; padding: 12px 14px; align-content: start; grid-auto-rows: max-content; }
+.dealer-site-card { background: #fff; border: 1px solid #dde1e5; border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
+.dealer-site-photo { position: relative; height: 110px; overflow: hidden; background: linear-gradient(#eef1f4, #dfe3e7); }
+.dealer-site-card-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #59626b; }
+.dealer-site-card-body strong { color: #1c2126; font-size: 14px; }
+.dealer-site-card-body > b { color: #b9412c; font-size: 16px; margin: 2px 0 4px; }
+.dealer-site-actions { display: flex; gap: 5px; }
+.dealer-site-actions input { width: 0; flex: 1; min-width: 0; border: 1px solid #c8ced4; border-radius: 4px; padding: 6px; font-size: 12px; }
+.dealer-site button { cursor: pointer; }
+.dealer-site-actions button, .dealer-site-row-actions button, .dealer-site-deal { border: 0; border-radius: 4px; padding: 8px 10px; background: #b9412c; color: #fff; font-weight: 700; font-size: 12px; min-height: 34px; }
+.dealer-site button.secondary { background: #e6e9ec; color: #1c2126; }
+.dealer-site button:disabled { opacity: .45; cursor: not-allowed; }
+.dealer-site-result { font-size: 11px; }
+.dealer-site-result.accepted { color: #2f7a43; }
+.dealer-site-result.counter { color: #a36a12; }
+.dealer-site-result.rejected { color: #b02a2a; }
+.dealer-site-deal { margin-top: 4px; background: #2f7a43; }
+.dealer-site-empty { grid-column: 1 / -1; text-align: center; color: #59626b; }
+.dealer-site-list { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.dealer-site-row { flex-shrink: 0; display: grid; grid-template-columns: 130px 1fr auto; gap: 12px; align-items: center; background: #fff; border: 1px solid #dde1e5; border-radius: 6px; padding: 6px; }
+.dealer-site-row .dealer-site-photo { height: 76px; border-radius: 4px; }
+.dealer-site-row-info { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #59626b; min-width: 0; }
+.dealer-site-row-info strong { color: #1c2126; font-size: 14px; }
+.dealer-site-row-actions { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: 330px; }
+.dealer-site-row-actions input { width: 110px; border: 1px solid #c8ced4; border-radius: 4px; padding: 6px; font-size: 12px; }
+.dealer-site-listed { font-size: 12px; font-weight: 700; color: #2f7a43; align-self: center; }
+@media (max-height: 520px) {
+  .dealer-site { border-width: 5px; }
+  .dealer-site-photo { height: 80px; }
+  .dealer-site-row { grid-template-columns: 90px 1fr auto; }
+  .dealer-site-row .dealer-site-photo { height: 56px; }
+}
+
+/* ---------- Live fuel pump and drive-in wash ---------- */
+.service-panel { position: absolute; z-index: 16; left: 50%; top: 56px; transform: translateX(-50%); width: min(300px, calc(100vw - 260px)); padding: 8px 10px; border-radius: 8px; background: #10211ff2; border: 1px solid #7dffcf55; color: #eaf6f1; pointer-events: auto; display: flex; flex-direction: column; gap: 7px; }
+.service-panel-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; letter-spacing: .06em; color: #a9cfc3; }
+.service-panel-head strong { color: #fff; font-size: 14px; }
+.service-panel small { font-size: 11px; color: #cfe0da; }
+.fuel-gauge { height: 8px; border-radius: 4px; background: #ffffff1f; overflow: hidden; }
+.fuel-gauge i { display: block; height: 100%; background: linear-gradient(90deg, #e0a33b, #7dffcf); transition: width .15s linear; }
+.wash-gauge i { background: linear-gradient(90deg, #4aa3ff, #bfe6ff); }
+.fuel-readout { display: flex; justify-content: space-between; font-family: ui-monospace, monospace; font-size: 13px; color: #7dffcf; }
+.fuel-readout b { font-size: 18px; }
+.fuel-readout span:last-child { color: #ffd27a; }
+.fuel-hold-button { border: 0; border-radius: 6px; min-height: 42px; background: #e0a33b; color: #1a1408; font-weight: 900; letter-spacing: .05em; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fuel-hold-button:active { background: #f3bf5c; }
+.fuel-hold-button:disabled { opacity: .5; }
+.dealer-site-photo .vehicle-preview-caption { display: none; }

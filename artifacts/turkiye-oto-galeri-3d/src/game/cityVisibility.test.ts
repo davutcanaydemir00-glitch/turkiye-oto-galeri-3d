@@ -4,7 +4,7 @@ import { createCityArchitectureLod } from './cityArchitectureLod';
 import { createCityAssetController } from './cityAssets';
 import { isProtectedCityPlot } from './istanbulDistrict';
 
-for (const [x, z] of [[90, 30], [-15, 15], [45, 15], [-30, -210], [390, -390]]) {
+for (const [x, z] of [[90, 30], [-15, 15], [-24, -26], [-46, -30], [45, 15], [-30, -210], [390, -390]]) {
   assert.ok(isProtectedCityPlot(x, z, 14, 14), `Destinations must not be covered by generated buildings: ${x}/${z}`);
 }
 assert.equal(isProtectedCityPlot(270, 270, 12, 12), false, 'Ordinary blocks still contain buildings');

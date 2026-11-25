@@ -463,13 +463,19 @@ export function createPedestrian(i: number) {
 }
 
 /* ---------- city ---------- */
+export type CityServiceFixtures = {
+  pumps: { x: number; z: number; screen: THREE.Mesh }[];
+  wash: { sideBrushes: THREE.Mesh[]; overheadBrush: THREE.Mesh; spray: THREE.Points };
+};
+
 function addCityServiceFixtures(
   scene: THREE.Scene,
   night: boolean,
   obstacles: THREE.Box3[],
   pavementMaterial: THREE.MeshStandardMaterial,
   brickMaterial: THREE.MeshStandardMaterial,
-) {
+): CityServiceFixtures {
+  const pumps: CityServiceFixtures['pumps'] = [];
   const enamel = new THREE.MeshStandardMaterial({ color: '#315e5b', roughness: 0.42, metalness: 0.38 });
   const warmWhite = new THREE.MeshStandardMaterial({ color: '#d9d5c9', roughness: 0.72 });
   const iron = new THREE.MeshStandardMaterial({ color: '#3f4a49', roughness: 0.48, metalness: 0.72 });
@@ -516,7 +522,10 @@ function addCityServiceFixtures(
     island.castShadow = true;
     const cabinet = mesh(new THREE.BoxGeometry(0.72, 1.55, 0.55), pumpShell, x, 1.12, 15, station);
     cabinet.castShadow = true;
-    mesh(new THREE.BoxGeometry(0.5, 0.38, 0.035), screen, x, 1.42, 14.71, station);
+    const pumpScreen = mesh(new THREE.BoxGeometry(0.5, 0.38, 0.035), screen.clone(), x, 1.42, 14.71, station);
+    pumps.push({ x, z: 15, screen: pumpScreen });
+    // Islands and the pump cabinets are solid; the lanes either side are drivable.
+    obstacles.push(new THREE.Box3(new THREE.Vector3(x - 1.15, 0, 14.25), new THREE.Vector3(x + 1.15, 1.9, 15.75)));
     mesh(new THREE.BoxGeometry(0.52, 0.09, 0.08), enamel, x, 0.86, 14.69, station);
     const hoseCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(x + 0.34, 1.58, 14.72),
@@ -531,10 +540,11 @@ function addCityServiceFixtures(
     nozzle.rotation.z = -0.22;
   }
   scene.add(station);
-  obstacles.push(new THREE.Box3(
-    new THREE.Vector3(-20.9, 0, 10.4),
-    new THREE.Vector3(-9.25, 5.1, 19.6),
-  ));
+  for (const x of [-20.35, -9.65]) {
+    for (const z of [11.65, 18.35]) {
+      obstacles.push(new THREE.Box3(new THREE.Vector3(x - 0.25, 0, z - 0.25), new THREE.Vector3(x + 0.25, 4.4, z + 0.25)));
+    }
+  }
 
   const wash = new THREE.Group();
   wash.name = 'city-wash-bay-fixtures';
@@ -562,9 +572,11 @@ function addCityServiceFixtures(
   washSign.position.set(45, 4.15, 14.72);
   wash.add(washSign);
   const brushMaterial = new THREE.MeshStandardMaterial({ color: '#c17a50', roughness: 0.92 });
+  const sideBrushes: THREE.Mesh[] = [];
   for (const x of [43.1, 46.9]) {
     const brush = mesh(new THREE.CylinderGeometry(0.34, 0.34, 2.6, 14), brushMaterial, x, 1.75, 14.2, wash);
     brush.castShadow = true;
+    sideBrushes.push(brush);
   }
   const overheadBrush = mesh(
     new THREE.CylinderGeometry(0.38, 0.38, 4.3, 14),
@@ -594,11 +606,24 @@ function addCityServiceFixtures(
   // A low brick cheek wall gives the wash apron a grounded, town-scale edge.
   const brickReturn = mesh(new THREE.BoxGeometry(0.24, 1.15, 5.8), brickMaterial, 49.3, 0.58, 15, wash);
   brickReturn.castShadow = true;
+  // Water spray, shown only while a car is being washed.
+  const sprayCount = 260;
+  const sprayPositions = new Float32Array(sprayCount * 3);
+  const sprayGeometry = new THREE.BufferGeometry();
+  sprayGeometry.setAttribute('position', new THREE.BufferAttribute(sprayPositions, 3));
+  const spray = new THREE.Points(sprayGeometry, new THREE.PointsMaterial({
+    color: '#dff3ff', size: 0.09, transparent: true, opacity: 0.75, depthWrite: false,
+  }));
+  spray.visible = false;
+  spray.frustumCulled = false;
+  wash.add(spray);
   scene.add(wash);
-  obstacles.push(new THREE.Box3(
-    new THREE.Vector3(41, 0, 9.7),
-    new THREE.Vector3(49.5, 4.8, 20.3),
-  ));
+  // The bay is drive-through between the portal uprights.
+  for (const x of portalX) {
+    obstacles.push(new THREE.Box3(new THREE.Vector3(x - 0.4, 0, 14.5), new THREE.Vector3(x + 0.4, 4.4, 15.5)));
+  }
+  obstacles.push(new THREE.Box3(new THREE.Vector3(49.1, 0, 12), new THREE.Vector3(49.5, 1.3, 18)));
+  return { pumps, wash: { sideBrushes, overheadBrush, spray } };
 }
 
 export function createCity(
@@ -615,6 +640,7 @@ export function createCity(
 ) {
   const obstacles: THREE.Box3[] = [];
   const trees: THREE.Group[] = [];
+  let serviceFixtures: CityServiceFixtures | undefined;
   const r = rng(404);
   const roads = options.streetGrid === false ? [] : [-60, -30, 0, 30, 60];
 
@@ -838,56 +864,15 @@ export function createCity(
   scene.add(minaret);
   }
 
-  // Dealership (block -15,-15)
+  // The player's dealership is built by dealership.ts (walk-in showroom + car park).
   if (options.proceduralFacilities !== false) {
-  const dealer = new THREE.Group();
-  mesh(new THREE.BoxGeometry(12, 0.25, 8), pavementMaterial, -15, 0.075, -19, dealer);
   const dWall = new THREE.MeshStandardMaterial({ color: '#d9d4c6', roughness: 0.85 });
-  const signM = new THREE.MeshStandardMaterial({ map: signTex('TÜRKİYE OTO GALERİ', '#b9412c', '#f5ecd8'), roughness: 0.6 });
-  const dbody = mesh(new THREE.BoxGeometry(12, 4.8, 8), dWall, -15, 2.6, -19, dealer);
-  dbody.castShadow = true;
-  const dglass = mesh(
-    new THREE.BoxGeometry(9.8, 3.0, 0.1),
-    new THREE.MeshPhysicalMaterial({
-      color: '#18272c',
-      roughness: 0.04,
-      metalness: 0.7,
-      emissive: night ? '#ffcf8e' : '#000000',
-      emissiveIntensity: night ? 0.55 : 0,
-    }),
-    -15,
-    1.8,
-    -14.95,
-    dealer,
-  );
-  dglass.receiveShadow = false;
   const frameM = new THREE.MeshStandardMaterial({ color: '#2b3033', roughness: 0.4, metalness: 0.6 });
-  for (let i = 0; i <= 6; i++) mesh(new THREE.BoxGeometry(0.1, 3.1, 0.16), frameM, -15 - 4.9 + i * 1.6333, 1.8, -14.92, dealer);
-  mesh(new THREE.BoxGeometry(10, 0.1, 0.16), frameM, -15, 3.3, -14.92, dealer);
-  const banner = new THREE.Mesh(new THREE.BoxGeometry(12, 1.1, 0.35), [frameM, frameM, frameM, frameM, signM, frameM]);
-  banner.position.set(-15, 4.5, -14.9);
-  banner.castShadow = true;
-  dealer.add(banner);
-  const canopy = mesh(new THREE.BoxGeometry(12, 0.2, 2.6), new THREE.MeshStandardMaterial({ color: '#ece7da', roughness: 0.7 }), -15, 3.65, -13.8, dealer);
-  canopy.castShadow = true;
-  for (const x of [-20.4, -9.6]) mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.6, 8), frameM, x, 1.9, -12.6, dealer);
-  const pylon = mesh(new THREE.BoxGeometry(0.5, 9, 0.5), frameM, -23.5, 4.7, -18.5, dealer);
-  pylon.castShadow = true;
-  const pylonSign = new THREE.Mesh(
-    new THREE.BoxGeometry(2.4, 1.6, 0.3),
-    [frameM, frameM, frameM, frameM, new THREE.MeshStandardMaterial({ map: signTex('OTO', '#b9412c', '#f5ecd8', 256, 128), emissive: night ? '#ff8a5c' : '#000', emissiveIntensity: night ? 0.35 : 0 }), frameM],
-  );
-  pylonSign.position.set(-23.5, 8.3, -18.5);
-  dealer.add(pylonSign);
-  scene.add(dealer);
-  dealer.updateMatrixWorld(true);
-  obstacles.push(new THREE.Box3(new THREE.Vector3(-21.2, 0, -23.2), new THREE.Vector3(-9.2, 6, -14.7)));
-  obstacles.push(new THREE.Box3(new THREE.Vector3(-23.8, 0, -18.8), new THREE.Vector3(-23.2, 9.2, -18.2)));
 
   // Station (block -15,15)
   const station = new THREE.Group();
   if (options.serviceFixtures) {
-    addCityServiceFixtures(scene, night, obstacles, pavementMaterial, brickMaterial);
+    serviceFixtures = addCityServiceFixtures(scene, night, obstacles, pavementMaterial, brickMaterial);
   }
   const shop = mesh(new THREE.BoxGeometry(9, 3.6, 5), dWall, -15, 2.0, 21.5, station);
   shop.castShadow = true;
@@ -1037,6 +1022,7 @@ export function createCity(
   return {
     obstacles,
     trees,
+    serviceFixtures,
     asphaltMaterial: asphaltMat,
     pavementMaterial,
     concreteMaterial,

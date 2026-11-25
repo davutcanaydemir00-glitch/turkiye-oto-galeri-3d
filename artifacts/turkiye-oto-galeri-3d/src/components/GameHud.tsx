@@ -37,6 +37,7 @@ import {
   getVehicleValue,
   DEFAULT_VISUAL_PROFILE,
   GALLERY_EXPANSION_COST,
+  galleryCapacity,
   REPAIR_PARTS,
   STAFF_HIRE_COST,
   STAFF_ROLES,
@@ -679,7 +680,7 @@ export default function GameHud({
               </div>
               <div className="business-metrics">
                 <div className="business-metric"><span className="metric-icon"><Banknote size={18} /></span><span className="section-kicker">TOPLAM VARLIK</span><strong>{moneyText(money + totalWorth)} <em>₺</em></strong><small>Nakit + garaj değeri</small></div>
-                <div className="business-metric"><span className="metric-icon"><Warehouse size={18} /></span><span className="section-kicker">GALERİ SEVİYESİ · {galleryLevel}</span><strong>{ownedCars.length}<em> / {galleryLevel * 3} araç</em></strong><small>Mevcut sergileme kapasitesi</small></div>
+                <div className="business-metric"><span className="metric-icon"><Warehouse size={18} /></span><span className="section-kicker">GALERİ SEVİYESİ · {galleryLevel}</span><strong>{ownedCars.length}<em> / {galleryCapacity(galleryLevel)} araç</em></strong><small>Mevcut sergileme kapasitesi</small></div>
                 <div className="business-metric"><span className="metric-icon"><TrendingUp size={18} /></span><span className="section-kicker">PAZAR HAREKETİ</span><strong>Gün {day}<em> / devam</em></strong><small>Yeni günle fırsatlar yenilenir</small></div>
               </div>
               <section className="business-management" data-testid="business-management">
@@ -687,7 +688,7 @@ export default function GameHud({
                   <span className="metric-icon"><Warehouse size={18} /></span>
                   <span className="section-kicker">GALERİ ALANI</span>
                   <strong>{galleryLevel >= 3 ? 'En geniş alan' : `Seviye ${galleryLevel} → ${galleryLevel + 1}`}</strong>
-                  <small>Kapasite: {galleryLevel * 3} → {Math.min(9, (galleryLevel + 1) * 3)} araç</small>
+                  <small>Kapasite: {galleryCapacity(galleryLevel)} → {galleryCapacity(galleryLevel + 1)} araç</small>
                   <button className="button button-primary button-small" onClick={onExpandGallery} disabled={galleryLevel >= 3} data-testid="button-expand-gallery">
                     {galleryLevel >= 3 ? 'Maksimum seviye' : `Büyüt · ${moneyText(GALLERY_EXPANSION_COST[galleryLevel])} ₺`}
                   </button>

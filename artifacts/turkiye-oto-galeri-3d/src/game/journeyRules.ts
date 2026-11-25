@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GameSave, Vehicle } from './types';
-import { normalizeVehicle } from './types';
+import { galleryCapacity, normalizeVehicle } from './types';
 
 export const FOOT_COLLIDER_RADIUS = 0.3;
 const FOOT_COLLIDER_HALF_HEIGHT = 0.9;
@@ -30,7 +30,7 @@ export function purchaseMarketVehicle(
     return { save, success: false, message: 'Satın alma fiyatı geçerli değil.' };
   }
   if (save.money < price) return { save, success: false, message: 'Bu aracı almak için yeterli bakiyen yok.' };
-  if (save.ownedCars.length >= save.galleryLevel * 3) {
+  if (save.ownedCars.length >= galleryCapacity(save.galleryLevel)) {
     return { save, success: false, message: 'Galeri kapasitesi dolu. İşletme ekranından alanını genişlet.' };
   }
   const purchased: Vehicle = normalizeVehicle({ ...car, price, repairCost: 0 });

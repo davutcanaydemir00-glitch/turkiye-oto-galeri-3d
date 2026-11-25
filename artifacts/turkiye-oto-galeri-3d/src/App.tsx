@@ -3,6 +3,8 @@ import GameHud from '@/components/GameHud';
 import GameWorld from '@/game/GameWorld';
 import '@/game/game-app.css';
 import { purchaseMarketVehicle } from '@/game/journeyRules';
+import { assignDefaultDealershipPoses } from '@/game/dealership';
+import { FUEL_PRICE_PER_PERCENT, WASH_PRICE } from '@/game/serviceStations';
 import { acceptWorldBuyer, buyerOffer, type WorldParkingPose } from '@/game/worldTrading';
 import { readWorldPreferences, writeWorldPreferences } from '@/game/worldPreferences';
 import type { WorldPreferences } from '@/game/worldPreferences';
@@ -93,6 +95,18 @@ function App() {
       setNotice('Kayıt yapılamadı. Cihazında yeterli depolama alanı olmayabilir.');
     }
   }, [save]);
+
+  // Every owned car that is not being driven gets a real bay: showroom first, then the car park.
+  useEffect(() => {
+    const ownedIds = new Set(save.ownedCars.map((car) => car.id));
+    const parking = Object.fromEntries(
+      Object.entries(save.worldParking ?? {}).filter(([id]) => ownedIds.has(id)),
+    );
+    const waiting = save.ownedCars.map((car) => car.id).filter((id) => id !== vehicle.id);
+    const assigned = assignDefaultDealershipPoses(waiting, parking);
+    if (Object.keys(assigned).length === 0) return;
+    setSave((current) => ({ ...current, worldParking: { ...current.worldParking, ...assigned } }));
+  }, [save.ownedCars, save.worldParking, vehicle.id]);
 
   useEffect(() => {
     if (!notice) return;
@@ -412,6 +426,42 @@ function App() {
     });
   };
 
+  /** Live pump: each chunk is paid as it flows. Returns the % actually added. */
+  const buyFuelChunk = (percent: number) => {
+    setSave((current) => {
+      const car = current.ownedCars.find((item) => item.id === current.activeVehicleId) ?? current.ownedCars[0];
+      if (!car) return current;
+      const affordable = Math.floor(current.money / FUEL_PRICE_PER_PERCENT * 100) / 100;
+      const added = Math.max(0, Math.min(percent, 100 - car.fuel, affordable));
+      if (added <= 0) return current;
+      const cost = Math.round(added * FUEL_PRICE_PER_PERCENT);
+      return {
+        ...current,
+        money: current.money - cost,
+        ownedCars: current.ownedCars.map((item) =>
+          item.id === car.id ? { ...item, fuel: Math.min(100, item.fuel + added) } : item,
+        ),
+      };
+    });
+  };
+
+  const washActiveCar = () => {
+    setSave((current) => {
+      const car = current.ownedCars.find((item) => item.id === current.activeVehicleId) ?? current.ownedCars[0];
+      if (!car) return current;
+      if (current.money < WASH_PRICE) {
+        setNotice(`Yıkama için ${formatLira(WASH_PRICE)} gerekiyor.`);
+        return current;
+      }
+      setNotice(`${car.name} yıkandı. ${formatLira(WASH_PRICE)} ödendi.`);
+      return {
+        ...current,
+        money: current.money - WASH_PRICE,
+        ownedCars: current.ownedCars.map((item) => item.id === car.id ? { ...item, cleanliness: 100 } : item),
+      };
+    });
+  };
+
   const expandGallery = () => {
     setSave((current) => {
       if (current.galleryLevel >= 3) {
@@ -470,6 +520,7 @@ function App() {
               ...car,
               fuel: Math.max(0, car.fuel - safeAmount),
               km: car.km + Math.round(safeAmount * 5),
+              cleanliness: Math.max(0, (car.cleanliness ?? 100) - safeAmount * 1.1),
               partHealth: {
                 ...car.partHealth,
                 oil: Math.max(0, (car.partHealth?.oil ?? 100) - safeAmount * 0.22),
@@ -698,6 +749,9 @@ function App() {
             setThrottle(inputThrottle);
           }}
           onFuelUse={useFuel}
+          money={save.money}
+          onBuyFuel={buyFuelChunk}
+          onWash={washActiveCar}
           onCrash={() => {
             updateVehicle(vehicle.id, (car) => ({
               ...car,

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import CityMap from './CityMap';
+import DealerComputer from './DealerComputer';
+import { createDealership, DEALER_COMPUTER, DEALER_COMPUTER_REACH } from './dealership';
+import {
+  FUEL_FLOW_PERCENT_PER_SECOND, FUEL_PRICE_PER_PERCENT, insideWashBay, litresFromPercent, nearPump,
+  WASH_DURATION_SECONDS, WASH_PRICE,
+} from './serviceStations';
 import * as THREE from 'three';
 import { CITY_ASPHALT_Y, cityGroundHeight } from './cityLayout';
 import { sweepVehicle, vehicleHitsWorld, vehicleIntersectsObstacle } from './worldCollisions';
@@ -78,7 +84,12 @@ type GameWorldProps = {
   onSpeed: (speed: number, throttle?: boolean) => void;
   onFuelUse: (amount: number) => void;
   onCrash: () => void;
+  money: number;
+  onBuyFuel: (percent: number) => void;
+  onWash: () => void;
 };
+
+type FuelSession = { percent: number; cost: number; paid: number; tank: number };
 
 type RendererMode = 'webgl' | 'fallback' | 'unavailable';
 type ModelStatus = 'loading' | 'ready' | 'error' | 'procedural';
@@ -142,7 +153,31 @@ export default function GameWorld({
   onSpeed,
   onFuelUse,
   onCrash,
+  money,
+  onBuyFuel,
+  onWash,
 }: GameWorldProps) {
+  const [nearComputer, setNearComputer] = useState(false);
+  const [computerOpen, setComputerOpen] = useState(false);
+  const [atPump, setAtPump] = useState(false);
+  const [fuelSession, setFuelSession] = useState<FuelSession | null>(null);
+  const [washProgress, setWashProgress] = useState<number | null>(null);
+  const [washHint, setWashHint] = useState('');
+  const nearComputerRef = useRef(false);
+  const computerOpenRef = useRef(false);
+  computerOpenRef.current = computerOpen;
+  const fuelHoldRef = useRef(false);
+  useEffect(() => {
+    const release = () => { fuelHoldRef.current = false; };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('blur', release);
+    };
+  }, []);
+  const serviceRef = useRef({ money, onBuyFuel, onWash, cleanliness: vehicle.cleanliness ?? 100 });
+  serviceRef.current = { money, onBuyFuel, onWash, cleanliness: vehicle.cleanliness ?? 100 };
   const hostRef = useRef<HTMLDivElement>(null);
   const fallbackCanvasRef = useRef<HTMLCanvasElement>(null);
   const [webGlFailed, setWebGlFailed] = useState(false);
@@ -515,6 +550,8 @@ export default function GameWorld({
       : null;
     const obstacles = regionData?.obstacles ?? cityData!.obstacles;
     expandedDistrict?.obstacles.forEach((obstacle) => obstacles.push(obstacle));
+    const dealership = activeRegion === 'city' ? createDealership(scene, obstacles, isNight) : null;
+    const serviceFixtures = cityData?.serviceFixtures;
     const trees = regionData?.trees ?? cityData!.trees;
     const asphaltMaterial = regionData?.asphaltMaterial ?? cityData!.asphaltMaterial;
     const pavementMaterial = cityData?.pavementMaterial;
@@ -981,7 +1018,7 @@ export default function GameWorld({
       });
       owned.forEach((listing, i) => {
         if (listing.id === vehicle.id) return;
-        desired.push({ listing, pose: parking[listing.id] ?? { x: -25 - (i % 3) * 4, z: -17 - Math.floor(i / 3) * 7, yaw: 0 }, owned: true });
+        desired.push({ listing, pose: parking[listing.id] ?? { x: -40, z: -14 - i * 3, yaw: Math.PI / 2 }, owned: true });
       });
       const removeActor = (actor: ParkedActor) => {
           const old = actor.car;
@@ -1730,6 +1767,173 @@ export default function GameWorld({
     const vehicleShadowPosition = new THREE.Vector3();
     const playerForward = new THREE.Vector3(0, 0, -1);
 
+    /* ---------- live fuel pumps, drive-in wash and paint dirt ---------- */
+    let washElapsed = -1;
+    let washDoneHere = false;
+    let lastServiceUiAt = 0;
+    let pumpWasActive = false;
+    let fuelPending = 0;
+    let fuelLastSentAt = 0;
+    let session: FuelSession | null = null;
+    let lastDirtAt = 0;
+    const dirtColor = new THREE.Color('#6f604a');
+    const pumpCanvas = document.createElement('canvas');
+    pumpCanvas.width = 256;
+    pumpCanvas.height = 128;
+    const pumpTexture = new THREE.CanvasTexture(pumpCanvas);
+    pumpTexture.colorSpace = THREE.SRGBColorSpace;
+    const drawPump = (litres: number, cost: number) => {
+      const g = pumpCanvas.getContext('2d');
+      if (!g) return;
+      g.fillStyle = '#0d1f1c';
+      g.fillRect(0, 0, 256, 128);
+      g.fillStyle = '#7dffcf';
+      g.font = '700 44px monospace';
+      g.textAlign = 'right';
+      g.fillText(`${litres.toFixed(2)} L`, 244, 54);
+      g.fillStyle = '#ffd27a';
+      g.fillText(`${Math.round(cost)} ₺`, 244, 112);
+      pumpTexture.needsUpdate = true;
+    };
+    const flushFuel = (now: number) => {
+      if (fuelPending <= 0) return;
+      // The save charges whole lira per chunk; mirror that so the pump never disagrees with the balance.
+      if (session) session.cost = session.paid + Math.round(fuelPending * FUEL_PRICE_PER_PERCENT);
+      if (session) session.paid = session.cost;
+      serviceRef.current.onBuyFuel(fuelPending);
+      fuelPending = 0;
+      fuelLastSentAt = now;
+    };
+    const applyDirt = () => {
+      const paints = player.userData.paintMaterials as Set<THREE.Material> | undefined;
+      if (!paints) return;
+      const dirt = Math.max(0, Math.min(1, 1 - serviceRef.current.cleanliness / 100));
+      const base = new THREE.Color(colorRef.current);
+      paints.forEach((material) => {
+        if (!(material instanceof THREE.MeshStandardMaterial)) return;
+        if (material.userData.cleanRoughness === undefined) material.userData.cleanRoughness = material.roughness;
+        material.color.copy(base).lerp(dirtColor, dirt * 0.55);
+        material.roughness = Math.min(1, material.userData.cleanRoughness + dirt * 0.45);
+        if (material instanceof THREE.MeshPhysicalMaterial) {
+          if (material.userData.cleanClearcoat === undefined) material.userData.cleanClearcoat = material.clearcoat;
+          material.clearcoat = material.userData.cleanClearcoat * (1 - dirt * 0.8);
+        }
+      });
+    };
+    const updateServices = (now: number, dt: number) => {
+      const fixtures = serviceFixtures!;
+      if (now - lastDirtAt > 600) {
+        lastDirtAt = now;
+        applyDirt();
+      }
+      const driving = !onFootRef.current && activeRef.current;
+      const stopped = Math.abs(velocity) < 0.6;
+      // Fuel
+      const atStop = driving && stopped && nearPump(player.position);
+      if (atStop !== pumpWasActive) {
+        pumpWasActive = atStop;
+        setAtPump(atStop);
+        if (!atStop) {
+          flushFuel(now);
+          fuelHoldRef.current = false;
+          session = null;
+          setFuelSession(null);
+        }
+      }
+      if (atStop && fuelHoldRef.current) {
+        const tankRoom = 100 - fuelRef.current - fuelPending;
+        const moneyRoom = serviceRef.current.money / FUEL_PRICE_PER_PERCENT - fuelPending;
+        const step = Math.max(0, Math.min(FUEL_FLOW_PERCENT_PER_SECOND * dt, tankRoom, moneyRoom));
+        if (step > 0) {
+          session ??= { percent: 0, cost: 0, paid: 0, tank: fuelRef.current };
+          session.percent += step;
+          session.cost = session.paid + (fuelPending + step) * FUEL_PRICE_PER_PERCENT;
+          session.tank = Math.min(100, fuelRef.current + fuelPending + step);
+          fuelPending += step;
+        } else {
+          fuelHoldRef.current = false;
+        }
+        if (now - fuelLastSentAt > 400) flushFuel(now);
+      } else if (fuelPending > 0) {
+        flushFuel(now);
+      }
+      if (session && now - lastServiceUiAt > 150) {
+        lastServiceUiAt = now;
+        setFuelSession({ ...session });
+        const pump = fixtures.pumps.reduce((best, item) =>
+          Math.abs(item.x - player.position.x) < Math.abs(best.x - player.position.x) ? item : best);
+        const screenMaterial = pump.screen.material as THREE.MeshStandardMaterial;
+        if (screenMaterial.map !== pumpTexture) {
+          fixtures.pumps.forEach((item) => {
+            const material = item.screen.material as THREE.MeshStandardMaterial;
+            if (material.map === pumpTexture) { material.map = null; material.emissiveMap = null; material.needsUpdate = true; }
+          });
+          screenMaterial.map = pumpTexture;
+          screenMaterial.emissiveMap = pumpTexture;
+          screenMaterial.emissive.set('#ffffff');
+          screenMaterial.emissiveIntensity = 0.9;
+          screenMaterial.color.set('#ffffff');
+          screenMaterial.needsUpdate = true;
+        }
+        drawPump(litresFromPercent(session.percent), session.cost);
+      }
+      // Wash
+      const inBay = driving && insideWashBay(player.position);
+      if (!inBay) washDoneHere = false;
+      if (washElapsed < 0) {
+        if (inBay && stopped && !washDoneHere) {
+          if (serviceRef.current.money >= WASH_PRICE) {
+            washElapsed = 0;
+            setWashHint('');
+          } else if (now - lastServiceUiAt > 1000) {
+            lastServiceUiAt = now;
+            setWashHint(`Yıkama için ${WASH_PRICE} ₺ gerekiyor.`);
+          }
+        }
+      } else if (!inBay) {
+        washElapsed = -1;
+        fixtures.wash.spray.visible = false;
+        setWashProgress(null);
+        setWashHint('Yıkama yarıda kaldı, ücret alınmadı.');
+        window.setTimeout(() => setWashHint(''), 2600);
+      } else {
+        washElapsed += dt;
+        const t = washElapsed / WASH_DURATION_SECONDS;
+        fixtures.wash.sideBrushes.forEach((brush, index) => {
+          brush.rotation.y += dt * 14 * (index ? -1 : 1);
+          brush.position.z = 15 + Math.sin(t * Math.PI * 2) * 2.1;
+        });
+        fixtures.wash.overheadBrush.rotation.x += dt * 12;
+        fixtures.wash.overheadBrush.position.z = 15 + Math.cos(t * Math.PI * 2) * 2.2;
+        fixtures.wash.overheadBrush.position.y = 2.2 + Math.abs(Math.sin(t * Math.PI * 4)) * 0.5;
+        const spray = fixtures.wash.spray;
+        spray.visible = true;
+        const positions = spray.geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < positions.count; i++) {
+          const side = i % 3;
+          const phase = (now * 0.004 + i * 0.37) % 1;
+          const x = side === 2 ? 43 + (i * 0.618 % 1) * 4 : side === 0 ? 42.7 + phase * 1.4 : 47.3 - phase * 1.4;
+          const y = side === 2 ? 3.5 - phase * 3.2 : 0.4 + (i * 0.41 % 1) * 2.6;
+          positions.setXYZ(i, x, y, fixtures.wash.overheadBrush.position.z + ((i * 0.73) % 1 - 0.5) * 1.6);
+        }
+        positions.needsUpdate = true;
+        if (now - lastServiceUiAt > 150) {
+          lastServiceUiAt = now;
+          setWashProgress(Math.min(1, t));
+        }
+        if (t >= 1) {
+          washElapsed = -1;
+          washDoneHere = true;
+          spray.visible = false;
+          fixtures.wash.sideBrushes.forEach((brush) => { brush.position.z = 14.2; });
+          fixtures.wash.overheadBrush.position.set(45, 3.15, 15.3);
+          setWashProgress(null);
+          setWashHint('');
+          serviceRef.current.onWash();
+        }
+      }
+    };
+
     const keyDown = (event: KeyboardEvent) => {
       if (
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(
@@ -1740,10 +1944,18 @@ export default function GameWorld({
       }
       if (contextLost) return;
       if ((event.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (computerOpenRef.current) {
+        if (event.key === 'Escape') setComputerOpen(false);
+        return;
+      }
       if (event.key === 'Escape' && inspectionTarget) { finishInspection(); return; }
       if (!activeRef.current || document.hidden) return;
       const key = event.key.toLowerCase();
       if (key === 'h' && !event.repeat) hornRef.current();
+      if (key === 'e' && !event.repeat && onFootRef.current && nearComputerRef.current) {
+        setComputerOpen(true);
+        return;
+      }
       if ((key === 'e' || key === 'f') && !event.repeat) {
         togglePlayerMode();
         return;
@@ -2060,6 +2272,12 @@ export default function GameWorld({
             x: nearbyActor.car.position.x, z: nearbyActor.car.position.z, yaw: nearbyActor.car.rotation.y,
           } : undefined;
           setAtMarketBay(marketBays.some((bay) => bay.position.distanceTo(player.position) < 4));
+          const deskNear = !!dealership && Math.hypot(walker.position.x - DEALER_COMPUTER.x, walker.position.z - DEALER_COMPUTER.z) < DEALER_COMPUTER_REACH;
+          if (deskNear !== nearComputerRef.current) {
+            nearComputerRef.current = deskNear;
+            setNearComputer(deskNear);
+            dealership?.setComputerActive(deskNear);
+          }
           if (knownMarketCarId !== nextMarketId) {
             knownMarketCarId = nextMarketId;
             setNearbyMarketCar(nextMarketCar);
@@ -2168,6 +2386,7 @@ export default function GameWorld({
           volume: preferencesRef.current.volume,
         });
       }
+      if (serviceFixtures) updateServices(now, dt);
       if (!onFootRef.current && now - lastFootUiAt > 420) {
         positionElementRef.current = { x: player.position.x, z: player.position.z, yaw: player.rotation.y };
         setWorldPosition({ x: player.position.x, z: player.position.z });
@@ -3031,6 +3250,68 @@ export default function GameWorld({
         <div className="vehicle-exit-notice" role="alert" data-testid="vehicle-exit-notice">
           {journeyNotice}
         </div>
+      )}
+      {onFoot && nearComputer && !computerOpen && !inspection && (
+        <button type="button" className="dealer-computer-prompt" onClick={() => setComputerOpen(true)} data-testid="button-open-computer">
+          BİLGİSAYAR · İLAN SİTESİ (E)
+        </button>
+      )}
+      {computerOpen && (
+        <DealerComputer
+          money={money}
+          activeVehicleId={vehicle.id}
+          marketCars={marketCars}
+          ownedCars={ownedCars}
+          listings={listings}
+          buyerOffers={buyerOffers}
+          worldParking={worldParking}
+          onBuy={onBuy}
+          onNegotiate={onNegotiate}
+          onList={onList}
+          onCancelListing={onCancelListing}
+          onAcceptBuyer={onAcceptBuyer}
+          onPark={onPark}
+          onClose={() => setComputerOpen(false)}
+        />
+      )}
+      {!onFoot && atPump && (
+        <section className="service-panel fuel-panel" aria-label="Yakıt pompası" data-testid="fuel-panel">
+          <div className="service-panel-head">
+            <span>AKARYAKIT · {FUEL_PRICE_PER_PERCENT * 2} ₺/L</span>
+            <strong>Depo %{Math.round(fuelSession?.tank ?? vehicle.fuel)}</strong>
+          </div>
+          <div className="fuel-gauge"><i style={{ width: `${Math.min(100, fuelSession?.tank ?? vehicle.fuel)}%` }} /></div>
+          <div className="fuel-readout">
+            <span><b>{litresFromPercent(fuelSession?.percent ?? 0).toFixed(2)}</b> L</span>
+            <span><b>{Math.round(fuelSession?.cost ?? 0).toLocaleString('tr-TR')}</b> ₺</span>
+          </div>
+          <button
+            type="button"
+            className="fuel-hold-button"
+            disabled={vehicle.fuel >= 99.9 || money < FUEL_PRICE_PER_PERCENT}
+            onPointerDown={(event) => {
+              try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
+              fuelHoldRef.current = true;
+            }}
+            onPointerUp={() => { fuelHoldRef.current = false; }}
+            onPointerCancel={() => { fuelHoldRef.current = false; }}
+            onContextMenu={(event) => event.preventDefault()}
+            data-testid="button-hold-fuel"
+          >
+            {vehicle.fuel >= 99.9 ? 'DEPO DOLU' : money < FUEL_PRICE_PER_PERCENT ? 'BAKİYE YETERSİZ' : 'BASILI TUT · YAKIT AL'}
+          </button>
+        </section>
+      )}
+      {!onFoot && (washProgress !== null || washHint) && (
+        <section className="service-panel wash-panel" role="status" data-testid="wash-panel">
+          {washProgress !== null ? (
+            <>
+              <div className="service-panel-head"><span>OTO YIKAMA · {WASH_PRICE} ₺</span><strong>%{Math.round(washProgress * 100)}</strong></div>
+              <div className="fuel-gauge wash-gauge"><i style={{ width: `${washProgress * 100}%` }} /></div>
+              <small>Aracı durdur, fırçalar çalışıyor. Çıkarsan ücret alınmaz.</small>
+            </>
+          ) : <small>{washHint}</small>}
+        </section>
       )}
       {onFoot && vehicleNearby && !inspection && (
         <div className="nearby-vehicle-hint" role="status">{nearbyOwnedCar?.name} · Araca Bin (F)</div>

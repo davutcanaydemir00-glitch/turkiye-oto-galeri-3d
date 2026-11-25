@@ -73,6 +73,11 @@ export type RepairPart =
 export type StaffRole = 'sales' | 'mechanic' | 'manager';
 
 export const GALLERY_EXPANSION_COST = [0, 220_000, 480_000] as const;
+
+/** The showroom holds 8 cars; each expansion adds 4 parking bays in the lot. */
+export function galleryCapacity(galleryLevel: number) {
+  return 8 + Math.max(0, Math.min(3, Math.floor(galleryLevel)) - 1) * 4;
+}
 export const STAFF_HIRE_COST: Record<StaffRole, number> = {
   sales: 18_000,
   mechanic: 25_000,
@@ -154,6 +159,8 @@ export type Vehicle = {
   cosmetics?: VehicleCosmetics;
   modValue?: number;
   partHealth?: Record<RepairPart, number>;
+  /** 0 = very dirty, 100 = freshly washed. Missing on older saves = clean. */
+  cleanliness?: number;
 };
 
 export type SaleRecord = {
@@ -588,6 +595,10 @@ export function normalizeVehicle(car: Vehicle): Vehicle {
         ? car.visualProfile
         : DEFAULT_VISUAL_PROFILE[car.category],
     partHealth,
+    cleanliness:
+      typeof car.cleanliness === 'number' && Number.isFinite(car.cleanliness)
+        ? Math.max(0, Math.min(100, car.cleanliness))
+        : 100,
     repairCost:
       typeof car.repairCost === 'number' && Number.isFinite(car.repairCost)
         ? Math.max(0, car.repairCost)
