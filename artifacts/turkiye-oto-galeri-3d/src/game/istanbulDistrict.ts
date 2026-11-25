@@ -15,6 +15,7 @@ const protectedPlaces = [
   { ...CITY_MARKET, halfWidth: 26, halfDepth: 26 }, // open market
   { x: -15, z: 15, halfWidth: 14, halfDepth: 12 }, // fuel fixtures
   { x: -30, z: -30, halfWidth: 20.5, halfDepth: 20.5 }, // dealership showroom + car park
+  { x: -40.8, z: 30, halfWidth: 9.8, halfDepth: 20.6 }, // dealership annex car park
   { x: 15, z: 20.5, halfWidth: 10, halfDepth: 9 }, // service
   { x: 45, z: 15, halfWidth: 7, halfDepth: 9 }, // wash
   { x: 45, z: -45, halfWidth: 12, halfDepth: 12 }, // neighborhood mosque

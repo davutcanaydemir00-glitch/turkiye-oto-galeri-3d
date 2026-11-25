@@ -38,7 +38,7 @@ function placeLabel(pose: WorldParkingPose | undefined, active: boolean) {
   if (active) return 'Şu an kullanıyorsun';
   const place = dealershipPlaceOf(pose);
   if (place.kind === 'showroom') return `Vitrin ${place.index + 1}`;
-  if (place.kind === 'parking') return `Otopark ${place.index + 1}`;
+  if (place.kind === 'parking') return place.index < 12 ? `Yan otopark ${place.index + 1}` : `Karşı otopark ${place.index - 11}`;
   return 'Şehirde park halinde';
 }
 

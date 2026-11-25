@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { assignDefaultDealershipPoses, dealershipPlaceOf, freeDealershipPose, PARKING_BAYS, SHOWROOM, SHOWROOM_SLOTS } from './dealership';
+import { ANNEX_LOT, assignDefaultDealershipPoses, dealershipPlaceOf, freeDealershipPose, PARKING_BAYS, SHOWROOM, SHOWROOM_SLOTS } from './dealership';
 import { galleryCapacity } from './types';
 import { insideWashBay, nearPump } from './serviceStations';
 
@@ -7,6 +7,13 @@ assert.equal(SHOWROOM_SLOTS.length, 8, 'showroom displays eight cars');
 assert.equal(galleryCapacity(1), 8);
 assert.equal(galleryCapacity(3), 16);
 assert.ok(PARKING_BAYS.length >= galleryCapacity(3) - 8, 'car park holds every expansion car');
+assert.equal(PARKING_BAYS.length, 36, 'side lot plus the annex across the street');
+for (const bay of PARKING_BAYS.slice(12)) {
+  assert.ok(bay.x - 2.6 > ANNEX_LOT.minX && bay.x + 2.6 < ANNEX_LOT.maxX && bay.z > ANNEX_LOT.minZ && bay.z < ANNEX_LOT.maxZ, 'annex bay inside the lot');
+  assert.ok(Math.abs(bay.x - ANNEX_LOT.aisleX) > 5, 'aisle stays clear');
+  assert.ok(!nearPump(bay), 'annex does not block the pumps');
+}
+assert.equal(new Set(PARKING_BAYS.map((b) => b.x + ',' + b.z)).size, PARKING_BAYS.length, 'bays are unique');
 for (const slot of SHOWROOM_SLOTS) {
   assert.ok(slot.x - 1.6 > SHOWROOM.minX && slot.x + 1.6 < SHOWROOM.maxX, 'slot inside showroom walls');
   assert.ok(slot.x + 1.1 < SHOWROOM.doorMinX || slot.x - 1.1 > SHOWROOM.doorMaxX, 'door lane stays clear');

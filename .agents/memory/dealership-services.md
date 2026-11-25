@@ -4,6 +4,7 @@ description: Rules for the walk-in showroom, car park bays, live fuel pumps and 
 ---
 
 Owned cars always get a real bay: 8 showroom slots first, then the car-park bays; the active car is never assigned. Gallery capacity is 8 + 4 per expansion level, and the car park must hold every expansion car.
+Car-park bay order is side lot (12) then the annex across the street beside the fuel station (24); only append new bays, never reorder, because saved poses match bays by position.
 **Why:** the user asked for one main gallery with room for exactly 8 cars for trading, plus a car park.
 **How to apply:** when changing capacity, slot geometry or the dealer plot, update the protected-place lists in both district files, the map pin and the dealership test together.
 

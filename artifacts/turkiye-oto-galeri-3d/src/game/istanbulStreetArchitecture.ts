@@ -11,6 +11,7 @@ const protectedPlaces = [
   { ...CITY_MARKET, halfWidth: 26, halfDepth: 26 },
   { x: -15, z: 15, halfWidth: 14, halfDepth: 12 },
   { x: -30, z: -30, halfWidth: 20.5, halfDepth: 20.5 },
+  { x: -40.8, z: 30, halfWidth: 9.8, halfDepth: 20.6 },
   { x: 15, z: 20.5, halfWidth: 10, halfDepth: 9 },
   { x: 45, z: 15, halfWidth: 7, halfDepth: 9 },
   { x: 45, z: -45, halfWidth: 12, halfDepth: 12 },

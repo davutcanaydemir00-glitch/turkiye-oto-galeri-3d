@@ -30,11 +30,27 @@ export const SHOWROOM_SLOTS: readonly WorldParkingPose[] = [
 ];
 
 /** Overflow car park on the west side of the showroom. */
-export const PARKING_BAYS: readonly WorldParkingPose[] = Array.from({ length: 12 }, (_, index) => ({
+const SIDE_LOT_BAYS: WorldParkingPose[] = Array.from({ length: 12 }, (_, index) => ({
   x: -46,
   z: -13.5 - index * 3,
   yaw: Math.PI / 2,
 }));
+
+/**
+ * The second gallery car park: the empty block across the street, beside the
+ * fuel station. One central aisle runs north from the street; cars park
+ * head-in on both sides. Keep the order stable: saved poses match by position.
+ */
+export const ANNEX_LOT = { minX: -50.4, maxX: -31.2, minZ: 9.6, maxZ: 50.4, aisleX: -41 } as const;
+const ANNEX_BAY_ZS = Array.from({ length: 12 }, (_, index) => 14 + index * 3);
+const ANNEX_LOT_BAYS: WorldParkingPose[] = ANNEX_BAY_ZS.flatMap((z) => [
+  { x: -47.6, z, yaw: Math.PI / 2 },
+  { x: -34.4, z, yaw: -Math.PI / 2 },
+]);
+
+/** Side lot first (closest to the showroom), then the annex across the street. */
+export const PARKING_BAYS: readonly WorldParkingPose[] = [...SIDE_LOT_BAYS, ...ANNEX_LOT_BAYS];
+export const ANNEX_LOT_CENTER = { x: (ANNEX_LOT.minX + ANNEX_LOT.maxX) / 2, z: (ANNEX_LOT.minZ + ANNEX_LOT.maxZ) / 2 } as const;
 
 export const DEALER_COMPUTER = new THREE.Vector3(-24, 0, -33.6);
 export const DEALER_COMPUTER_REACH = 2.4;
@@ -289,7 +305,7 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
   lot.receiveShadow = true;
   group.add(lot);
   const paint = new THREE.MeshBasicMaterial({ color: '#e9e6dc' });
-  PARKING_BAYS.forEach((bay, index) => {
+  SIDE_LOT_BAYS.forEach((bay, index) => {
     for (const offset of index === 0 ? [-1.5, 1.5] : [-1.5]) {
       const line = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.12), paint);
       line.rotation.x = -Math.PI / 2;
@@ -311,6 +327,69 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
   lotSign.position.set(-49.8, 3.3, -10.6);
   group.add(lotSign);
 
+  // Annex car park across the street, beside the fuel station.
+  const annexWidth = ANNEX_LOT.maxX - ANNEX_LOT.minX;
+  const annexDepth = ANNEX_LOT.maxZ - ANNEX_LOT.minZ;
+  const annexX = ANNEX_LOT_CENTER.x;
+  const annexZ = ANNEX_LOT_CENTER.z;
+  const annex = new THREE.Mesh(
+    new THREE.PlaneGeometry(annexWidth, annexDepth),
+    new THREE.MeshStandardMaterial({ color: '#4a4c4f', roughness: 0.92 }),
+  );
+  annex.rotation.x = -Math.PI / 2;
+  annex.position.set(annexX, -0.042, annexZ);
+  annex.receiveShadow = true;
+  group.add(annex);
+  ANNEX_LOT_BAYS.forEach((bay, index) => {
+    const first = index < 2;
+    for (const offset of first ? [-1.5, 1.5] : [1.5]) {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.12), paint);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(bay.x, -0.03, bay.z + offset);
+      group.add(line);
+    }
+  });
+  // Dashed aisle centre line and a red gallery stripe at the entrance.
+  for (let z = ANNEX_LOT.minZ + 2; z < ANNEX_LOT.maxZ - 1; z += 3) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.4), paint);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(ANNEX_LOT.aisleX, -0.03, z);
+    group.add(dash);
+  }
+  const entryStripe = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 0.5), bayEdge);
+  entryStripe.rotation.x = -Math.PI / 2;
+  entryStripe.position.set(ANNEX_LOT.aisleX, -0.028, ANNEX_LOT.minZ + 0.6);
+  group.add(entryStripe);
+  // Low kerb on the three closed sides; the street side stays open.
+  const kerb = new THREE.MeshStandardMaterial({ color: '#b9b5ab', roughness: 0.85 });
+  box(group, [annexWidth + 0.3, 0.3, 0.3], kerb, [annexX, 0.1, ANNEX_LOT.maxZ], false);
+  box(group, [0.3, 0.3, annexDepth], kerb, [ANNEX_LOT.minX, 0.1, annexZ], false);
+  box(group, [0.3, 0.3, annexDepth], kerb, [ANNEX_LOT.maxX, 0.1, annexZ], false);
+  // Gallery-branded P sign at the entrance.
+  const annexSignTexture = canvasTexture(512, 256, (g) => {
+    g.fillStyle = '#1b1f22';
+    g.fillRect(0, 0, 512, 256);
+    g.fillStyle = '#1d5fa8';
+    g.fillRect(16, 16, 160, 224);
+    g.fillStyle = '#ffffff';
+    g.font = '900 170px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('P', 96, 136);
+    g.fillStyle = '#f4efe4';
+    g.font = '800 64px "Barlow Condensed", "Arial Narrow", sans-serif';
+    g.textAlign = 'left';
+    g.fillText('DRIVEX', 200, 92);
+    g.fillText('GALERİ', 200, 164);
+    g.fillStyle = '#c0392b';
+    g.fillRect(200, 206, 280, 12);
+  });
+  const annexSignX = ANNEX_LOT.aisleX - 4.6;
+  box(group, [0.14, 3.4, 0.14], frame, [annexSignX, 1.9, ANNEX_LOT.minZ + 0.6]);
+  const annexSign = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 0.1), new THREE.MeshStandardMaterial({ map: annexSignTexture, roughness: 0.6 }));
+  annexSign.position.set(annexSignX, 3.9, ANNEX_LOT.minZ + 0.6);
+  group.add(annexSign);
+
   // Street pylon.
   box(group, [0.5, 8, 0.5], frame, [-10.6, 4, -13.2]);
   const pylonSign = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 0.3), new THREE.MeshStandardMaterial({ map: signTexture, roughness: 0.6 }));
@@ -330,6 +409,7 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
   collider(DEALER_COMPUTER.x - 1.35, DEALER_COMPUTER.z - 1.4, DEALER_COMPUTER.x + 1.35, DEALER_COMPUTER.z - 0.4, 1.8);
   collider(-10.9, -13.5, -10.3, -12.9, 8.4);
   collider(-49.9, -10.7, -49.7, -10.5, 3.4);
+  collider(annexSignX - 0.1, ANNEX_LOT.minZ + 0.5, annexSignX + 0.1, ANNEX_LOT.minZ + 0.7, 4.6);
 
   return {
     group,
