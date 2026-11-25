@@ -10,3 +10,4 @@
 - [World visibility](world-visibility.md) — share one road grid; streaming changes detail, not city presence; protect destinations and align map pins.
 - [Realistic asset sources](realistic-asset-sources.md) — vinish.dev cars + Innerscene CC0 people passed the realism bar; restart API after importing new asset ids.
 - [Google Play packaging](play-store-packaging.md) — shipped as a TWA from the published URL; keep manifest icons, privacy page, assetlinks.
+- [Fleet distance LOD](fleet-distance-lod.md) — non-player cars swap to a 3-mesh far GLB at distance; new vinish bodies need a -far import.

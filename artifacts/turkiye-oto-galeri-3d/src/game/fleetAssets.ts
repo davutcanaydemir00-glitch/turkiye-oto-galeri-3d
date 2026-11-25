@@ -55,6 +55,10 @@ export function getFleetAssetModelUrl(id: FleetAssetId) {
   return `${basePath}api/vehicle-assets/${id}/model?v=${FLEET_MODEL_REVISION}`;
 }
 
+export function getFleetAssetFarModelUrl(id: FleetAssetId) {
+  return `${basePath}api/vehicle-assets/${id}/far?v=${FLEET_MODEL_REVISION}`;
+}
+
 export function getFleetAssetPreviewUrl(id: FleetAssetId) {
   return `${basePath}api/vehicle-assets/${id}/preview?v=${FLEET_MODEL_REVISION}`;
 }
@@ -113,6 +117,8 @@ type MeshRecord = {
 
 const templatePromises = new Map<FleetAssetId, Promise<FleetTemplate>>();
 const previewPromises = new Map<FleetAssetId, Promise<string>>();
+/** Distance LODs; resolves to null when a body has no far model (e.g. the Ferrari). */
+const farTemplatePromises = new Map<FleetAssetId, Promise<FleetTemplate | null>>();
 const flatBaseColorMapCache = new WeakMap<THREE.Texture, boolean>();
 const templateQueue: Array<() => void> = [];
 let activeLoads = 0;
@@ -581,6 +587,99 @@ export function loadFleetTemplate(id: FleetAssetId) {
   return promise;
 }
 
+const averageTextureColorCache = new WeakMap<THREE.Texture, THREE.Color>();
+function averageTextureColor(texture: THREE.Texture | null | undefined) {
+  const white = new THREE.Color(1, 1, 1);
+  if (!texture?.image) return white;
+  const cached = averageTextureColorCache.get(texture);
+  if (cached) return cached;
+  let result = white;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 4;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (context) {
+      context.drawImage(texture.image as CanvasImageSource, 0, 0, 4, 4);
+      const pixels = context.getImageData(0, 0, 4, 4).data;
+      let r = 0; let g = 0; let b = 0;
+      for (let index = 0; index < pixels.length; index += 4) { r += pixels[index]; g += pixels[index + 1]; b += pixels[index + 2]; }
+      const count = pixels.length / 4 * 255;
+      result = new THREE.Color().setRGB(r / count, g / count, b / count, THREE.SRGBColorSpace);
+    }
+  } catch {
+    result = white;
+  }
+  averageTextureColorCache.set(texture, result);
+  return result;
+}
+
+/**
+ * At distance a car only needs its silhouette and colours. Collapse the far
+ * model's ~60 material meshes into three: paint (recoloured per car), glass,
+ * and everything else with its colour baked into vertices. Wheels are static.
+ */
+function collapseFarTemplate(template: FleetTemplate): FleetTemplate {
+  const paint: THREE.BufferGeometry[] = [];
+  const glass: THREE.BufferGeometry[] = [];
+  const opaque: THREE.BufferGeometry[] = [];
+  let paintMaterial: THREE.Material | null = null;
+  let glassMaterial: THREE.Material | null = null;
+  const sortPart = (part: GeometryPart, offset?: THREE.Vector3) => {
+    const geometry = part.geometry.clone();
+    if (offset) geometry.translate(offset.x, offset.y, offset.z);
+    const material = part.material as THREE.MeshStandardMaterial;
+    if (part.role === 'paint') {
+      paintMaterial ??= part.material;
+      paint.push(geometry);
+    } else if (material.transparent || /glass|window|glazing/i.test(material.name)) {
+      glassMaterial ??= part.material;
+      glass.push(geometry);
+    } else {
+      const color = (material.color?.clone() ?? new THREE.Color(1, 1, 1)).multiply(averageTextureColor(material.map));
+      if (material.emissive && (part.role === 'headlight' || part.role === 'brake')) color.add(material.emissive.clone().multiplyScalar(0.35));
+      const count = geometry.getAttribute('position').count;
+      const colors = new Float32Array(count * 3);
+      for (let index = 0; index < count; index++) colors.set([color.r, color.g, color.b], index * 3);
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      opaque.push(geometry);
+    }
+  };
+  template.body.forEach((part) => sortPart(part));
+  template.wheels.forEach((wheel) => [...wheel.fixed, ...wheel.spin].forEach((part) => sortPart(part, wheel.position)));
+  const body: GeometryPart[] = [];
+  const merge = (geometries: THREE.BufferGeometry[], material: THREE.Material | null, role: AssetRole) => {
+    if (!geometries.length || !material) return;
+    const merged = mergeGeometries(geometries, false);
+    geometries.forEach((geometry) => geometry.dispose());
+    if (merged) {
+      merged.computeBoundingSphere();
+      body.push({ geometry: merged, material, role });
+    }
+  };
+  merge(paint, paintMaterial, 'paint');
+  merge(glass, glassMaterial, 'ordinary');
+  merge(opaque, new THREE.MeshStandardMaterial({ name: 'far-baked', vertexColors: true, roughness: 0.5, metalness: 0.25 }), 'ordinary');
+  template.body.forEach((part) => part.geometry.dispose());
+  template.wheels.forEach((wheel) => [...wheel.fixed, ...wheel.spin].forEach((part) => part.geometry.dispose()));
+  return { ...template, body, wheels: [] };
+}
+
+export function loadFleetFarTemplate(id: FleetAssetId) {
+  const existing = farTemplatePromises.get(id);
+  if (existing) return existing;
+  const promise = enqueueTemplateLoad(async () => {
+    const asset = await loadCachedAsset(getFleetAssetFarModelUrl(id));
+    try {
+      const data = await (await fetch(asset.url)).arrayBuffer();
+      return collapseFarTemplate(prepareTemplate(id, await parseGlb(data)));
+    } finally {
+      asset.release();
+    }
+  }).catch(() => null);
+  farTemplatePromises.set(id, promise);
+  return promise;
+}
+
 export function loadFleetSourcePreview(id: FleetAssetId) {
   const existing = previewPromises.get(id);
   if (existing) return existing;
@@ -662,12 +761,15 @@ export function createFleetVehicle(
     brakeUpgrade?: number;
     visualProfile?: VehicleVisualProfile;
     cosmetics?: VehicleCosmetics;
+    /** Add a low-poly copy shown at distance (traffic, parked and market cars). */
+    withFarLod?: boolean;
   } = {},
 ) {
   const templatePromise = templatePromises.get(id);
   if (!templatePromise) throw new Error(`Araç modeli yüklenmedi: ${id}`);
   const instanceTemplate = templatePromise;
-  return instanceTemplate.then((template) => {
+  const farPromise = options.withFarLod ? loadFleetFarTemplate(id) : Promise.resolve(null);
+  return Promise.all([instanceTemplate, farPromise]).then(([template, farTemplate]) => {
     const requestedProfile = options.visualProfile ?? getDefaultFleetProfile(id);
     const profile = getFleetProfile(requestedProfile).assetId === id
       ? requestedProfile
@@ -730,6 +832,7 @@ export function createFleetVehicle(
     }
     vehicle.add(body);
     const wheels: THREE.Object3D[] = [];
+    const wheelFixedGroups: THREE.Object3D[] = [];
     const frontHubs: THREE.Object3D[] = [];
     const wheelStyle = cosmetics?.wheelStyle ?? 'alloy';
     const tireScale = profileData.wheelScale
@@ -739,8 +842,11 @@ export function createFleetVehicle(
       const steering = new THREE.Group();
       steering.position.copy(wheel.position);
       vehicle.add(steering);
+      const fixedGroup = new THREE.Group();
+      steering.add(fixedGroup);
+      wheelFixedGroups.push(fixedGroup);
       for (const part of wheel.fixed) {
-        addPart(steering, part, cloneMaterial(part.material, part.role, color, owned, paintMaterials, handles));
+        addPart(fixedGroup, part, cloneMaterial(part.material, part.role, color, owned, paintMaterials, handles));
       }
       const spin = new THREE.Group();
       spin.scale.setScalar(tireScale);
@@ -808,8 +914,90 @@ export function createFleetVehicle(
       brakeUpgrade: options.brakeUpgrade ?? 0,
     };
     groundVehicleOnWheels(vehicle, wheels);
+    (vehicle.userData as Record<string, unknown>).detailTiers = collectDetailTiers(vehicle, body, [...wheelFixedGroups, ...wheels]);
+    if (farTemplate) {
+      const far = new THREE.Group();
+      far.name = 'fleet-far-lod';
+      far.visible = false;
+      const farHandles = { brake: null as THREE.Material | null, tail: undefined as THREE.Material | undefined, lamp: null as THREE.Material | null };
+      const farBody = new THREE.Group();
+      farBody.position.copy(body.position);
+      for (const part of farTemplate.body) {
+        const mesh = addPart(farBody, part, cloneMaterial(part.material, part.role, color, owned, paintMaterials, farHandles));
+        mesh.receiveShadow = false;
+      }
+      far.add(farBody);
+      for (const wheel of farTemplate.wheels) {
+        const hub = new THREE.Group();
+        hub.position.copy(wheel.position);
+        hub.scale.setScalar(tireScale);
+        for (const part of [...wheel.fixed, ...wheel.spin]) {
+          const mesh = addPart(hub, part, cloneMaterial(part.material, part.role, color, owned, paintMaterials, farHandles));
+          mesh.receiveShadow = false;
+        }
+        far.add(hub);
+      }
+      vehicle.add(far);
+      const near = vehicle.children.filter((child) => child !== far);
+      (vehicle.userData as Record<string, unknown>).farLod = { far, near };
+    }
+    return vehicle;
     return vehicle;
   });
+}
+
+/**
+ * Detail tiers: the source models split into ~90 meshes per car, so a parked row
+ * of cars costs hundreds of draw calls. Small body parts (badges, trims, lamp
+ * internals, brake hardware) are hidden by distance; paint, glass, large panels
+ * and tyres always stay. Level 0 = full, 1 = hide tiny parts, 2 = hide small parts.
+ */
+function collectDetailTiers(vehicle: THREE.Group, body: THREE.Object3D, wheelGroups: THREE.Object3D[]) {
+  const tiny: THREE.Mesh[] = [];
+  const small: THREE.Mesh[] = [];
+  const classify = (mesh: THREE.Mesh, allowSmall: boolean) => {
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    if (/glass|window|glazing/i.test(material.name) || material.transparent) return;
+    if (vehicle.userData.paintMaterials?.has(material)) return;
+    if (/tyre|tire|rubber/i.test(material.name)) return;
+    mesh.geometry.computeBoundingSphere();
+    const radius = mesh.geometry.boundingSphere?.radius ?? 9;
+    const triangles = mesh.geometry.getAttribute('position').count / 3;
+    // Parts are merged per material, so judge by both size and polygon budget:
+    // a material used only by bolts, badges or lamp internals is low-poly and compact.
+    if (triangles < 320 && radius < 1.1) tiny.push(mesh);
+    else if (allowSmall && triangles < 1600 && radius < 0.9) small.push(mesh);
+  };
+  body.children.forEach((child) => {
+    if (child instanceof THREE.Mesh && child.userData.fleetSharedGeometry) classify(child, true);
+  });
+  wheelGroups.forEach((group) => group.traverse((child) => {
+    if (child instanceof THREE.Mesh && child.userData.fleetSharedGeometry) classify(child, false);
+  }));
+  return { tiny, small };
+}
+
+const DETAIL_TIER_DISTANCE = [14, 26, 38];
+
+export function setFleetDetailForDistance(vehicle: THREE.Object3D, distance: number) {
+  const tiers = vehicle.userData.detailTiers as { tiny: THREE.Mesh[]; small: THREE.Mesh[] } | undefined;
+  if (!tiers) return;
+  const current = (vehicle.userData.detailLevel as number | undefined) ?? 0;
+  // 2 m hysteresis so a car on the threshold does not flip every update.
+  const margin = 2;
+  let level = current;
+  const farLod = vehicle.userData.farLod as { far: THREE.Object3D; near: THREE.Object3D[] } | undefined;
+  const maxLevel = farLod ? 3 : 2;
+  while (level < maxLevel && distance > DETAIL_TIER_DISTANCE[level] + margin) level += 1;
+  while (level > 0 && distance < DETAIL_TIER_DISTANCE[level - 1] - margin) level -= 1;
+  if (level === current) return;
+  vehicle.userData.detailLevel = level;
+  tiers.tiny.forEach((mesh) => { mesh.visible = level < 1; });
+  tiers.small.forEach((mesh) => { mesh.visible = level < 2; });
+  if (farLod) {
+    farLod.far.visible = level >= 3;
+    farLod.near.forEach((object) => { object.visible = level < 3; });
+  }
 }
 
 export function disposeFleetVehicle(vehicle: THREE.Object3D) {

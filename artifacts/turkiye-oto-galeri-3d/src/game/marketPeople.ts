@@ -9,7 +9,7 @@ export type MarketPerson = {
   /** Low-detail realistic body shown beyond the close-up range, replacing the primitive figure. */
   setFarCharacter: (character: THREE.Group, animations: THREE.AnimationClip[]) => void;
   hasFarCharacter: () => boolean;
-  update: (dt: number, target: THREE.Vector3, focus: THREE.Vector3, elapsed: number, showLabel?: boolean) => void;
+  update: (dt: number, target: THREE.Vector3, focus: THREE.Vector3, elapsed: number, showLabel?: boolean, cullRadius?: number) => void;
   dispose: () => void;
 };
 
@@ -104,9 +104,9 @@ export function createMarketPerson(car: Vehicle, index: number, owned: boolean, 
       farClock = index * 0.37;
     },
     hasFarCharacter: () => !!far,
-    update(dt, target, focus, elapsed, showLabel = true) {
+    update(dt, target, focus, elapsed, showLabel = true, cullRadius = 80) {
       const distanceSq = group.position.distanceToSquared(focus);
-      group.visible = distanceSq < 80 ** 2;
+      group.visible = distanceSq < cullRadius ** 2;
       const moving = owned && !!asking && group.position.distanceTo(target) > .08;
       if (moving) {
         const direction = target.clone().sub(group.position);

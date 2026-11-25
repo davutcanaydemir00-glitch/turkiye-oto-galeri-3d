@@ -65,7 +65,11 @@ export function resolveGraphicsQuality(
   requested: GraphicsQuality,
   width: number,
   deviceMemory = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory : undefined,
+  touchDevice = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches,
 ): Exclude<GraphicsQuality, 'automatic'> {
   if (requested !== 'automatic') return requested;
-  return width < 620 || (deviceMemory !== undefined && deviceMemory <= 4) ? 'low' : 'medium';
+  if (width < 620 || (deviceMemory !== undefined && deviceMemory <= 4)) return 'low';
+  // Phones and tablets: only clearly strong devices start on medium.
+  if (touchDevice) return deviceMemory !== undefined && deviceMemory >= 8 ? 'medium' : 'low';
+  return 'medium';
 }

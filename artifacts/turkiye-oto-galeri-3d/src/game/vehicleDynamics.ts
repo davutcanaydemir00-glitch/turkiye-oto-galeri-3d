@@ -83,7 +83,10 @@ export function stepVehicleMotion(
   const handling = getVehicleHandling(vehicle, wetness);
   let velocity = clamp(finite(state.velocity, 0), -handling.reverseMaxMps, handling.maxSpeedMps);
   const previous = velocity;
-  if (input.gear) {
+  if (input.gear === 'D' && input.brake && !input.throttle && velocity <= 0) {
+    // Automatic gearbox: holding the brake after a stop backs the car up, like before.
+    velocity -= handling.reverseAccelerationMps2 * dt;
+  } else if (input.gear) {
     if (input.brake || (input.gear === 'D' && velocity < 0 && input.throttle) || (input.gear === 'R' && velocity > 0 && input.throttle)) {
       // Brake, or throttle against the current direction, slows towards a stop and holds it.
       velocity = Math.sign(velocity) * Math.max(0, Math.abs(velocity) - handling.brakingMps2 * dt);

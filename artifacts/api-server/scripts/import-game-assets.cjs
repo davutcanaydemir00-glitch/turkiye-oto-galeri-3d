@@ -133,6 +133,13 @@ async function main() {
       title: `"${title}" by vinish.dev`, sourcePage, license: "CC-BY-4.0",
       sourceUrl: `https://vinish-models.pages.dev/${modelPath}.glb`, triangleRatio: 0.5,
     });
+    // Distance LOD for parked/traffic copies: same nodes and material names,
+    // far fewer triangles and small textures, so a row of cars stays cheap on phones.
+    entries.push({
+      id: `vehicle-${assetId}-far`, title: `"${title}" by vinish.dev distance LOD`, sourcePage, license: "CC-BY-4.0",
+      sourceUrl: `https://vinish-models.pages.dev/${modelPath}.glb`, contentType: "model/gltf-binary", ext: "glb",
+      triangleRatio: 0.1, simplifyError: 0.04, lockBorder: false, maxTextureSize: 256,
+    });
     Object.assign(entries.find(entry => entry.id === `preview-${assetId}`), {
       title: `"${title}" by vinish.dev source preview`, sourcePage, license: "CC-BY-4.0",
       sourceUrl: `https://vinish-models.pages.dev/${modelPath}.webp`, convertToJpeg: true,

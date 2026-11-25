@@ -558,6 +558,19 @@
     "sourceSha256": "d1fcbba6980cfda67feff678483b67753d78a2f49be5933c4a5bff3437409592",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "vehicle-classic-far": {
+    "id": "vehicle-classic-far",
+    "title": "\"Muscle Sedan\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/215c455bae7ca8db591f9e6fdc5b25a6da7b881ab7c0fd4e08f3ee797cbeac65.glb",
+    "sha256": "215c455bae7ca8db591f9e6fdc5b25a6da7b881ab7c0fd4e08f3ee797cbeac65",
+    "byteSize": 1126392,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/muscle-cars/muscle-sedan.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/muscle-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "d1fcbba6980cfda67feff678483b67753d78a2f49be5933c4a5bff3437409592",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "vehicle-compact-suv": {
     "id": "vehicle-compact-suv",
     "title": "\"EV Crossover\" by vinish.dev",
@@ -570,6 +583,19 @@
     "license": "CC-BY-4.0",
     "sourceSha256": "cd30ea0c17df9647c5daa8946fe065ef193c8023f2b190c25aebf928b3e20fe1",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-compact-suv-far": {
+    "id": "vehicle-compact-suv-far",
+    "title": "\"EV Crossover\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/78a3313c73624c3fb9b4bea0d3f216a2ce6a8ef205a9d970e21c97e311a0e170.glb",
+    "sha256": "78a3313c73624c3fb9b4bea0d3f216a2ce6a8ef205a9d970e21c97e311a0e170",
+    "byteSize": 1394776,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/electric-cars-and-chargers/ev-crossover.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/electric-cars-and-chargers",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "cd30ea0c17df9647c5daa8946fe065ef193c8023f2b190c25aebf928b3e20fe1",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "vehicle-coupe": {
     "id": "vehicle-coupe",
@@ -584,6 +610,19 @@
     "sourceSha256": "ab2e27716de230bd603964772bba723e72a6b6c1aebe9d1bb87cedf9415f078e",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "vehicle-coupe-far": {
+    "id": "vehicle-coupe-far",
+    "title": "\"Rear-Engine Sports Coupe\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/be14ae651213717c8a4ed8f966f39e53d8140a83304b89e53ef48a7e82799d28.glb",
+    "sha256": "be14ae651213717c8a4ed8f966f39e53d8140a83304b89e53ef48a7e82799d28",
+    "byteSize": 1340116,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/realistic-cars/rear-engine-sports-coupe.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/realistic-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "ab2e27716de230bd603964772bba723e72a6b6c1aebe9d1bb87cedf9415f078e",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "vehicle-estate": {
     "id": "vehicle-estate",
     "title": "\"Muscle Wagon\" by vinish.dev",
@@ -596,6 +635,19 @@
     "license": "CC-BY-4.0",
     "sourceSha256": "a9e602e51fc429469446ae2a93239a32fa60aa6d4f6c4005c99191088b1a63f4",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-estate-far": {
+    "id": "vehicle-estate-far",
+    "title": "\"Muscle Wagon\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/5c926c84a2f296de40b181a839c19a36185386c9c84c856c1548fae4f7e0ab4b.glb",
+    "sha256": "5c926c84a2f296de40b181a839c19a36185386c9c84c856c1548fae4f7e0ab4b",
+    "byteSize": 1127700,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/muscle-cars/muscle-wagon.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/muscle-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "a9e602e51fc429469446ae2a93239a32fa60aa6d4f6c4005c99191088b1a63f4",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "vehicle-grand-tourer": {
     "id": "vehicle-grand-tourer",
@@ -610,6 +662,19 @@
     "sourceSha256": "7998bce260ca45c5f0a5a9eea5ceb06c76c0f61399e1e2394c4dcaca0383c9c4",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "vehicle-grand-tourer-far": {
+    "id": "vehicle-grand-tourer-far",
+    "title": "\"Grand Tourer\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/5db2f15e5b92e6fcc29196659e56221e52418a25f7ce644ad7a0b2c3ed77dd91.glb",
+    "sha256": "5db2f15e5b92e6fcc29196659e56221e52418a25f7ce644ad7a0b2c3ed77dd91",
+    "byteSize": 1464540,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/realistic-cars/grand-tourer.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/realistic-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "7998bce260ca45c5f0a5a9eea5ceb06c76c0f61399e1e2394c4dcaca0383c9c4",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "vehicle-hatch": {
     "id": "vehicle-hatch",
     "title": "\"Hot Hatchback\" by vinish.dev",
@@ -622,6 +687,19 @@
     "license": "CC-BY-4.0",
     "sourceSha256": "fab901c9018e8c95d7157cb88427a458e865028d5547f00065310147cc5366ab",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-hatch-far": {
+    "id": "vehicle-hatch-far",
+    "title": "\"Hot Hatchback\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/635cbc40be3e7ce15b49d3e1a8c9abd5b106bdb1b1d23af2bf90e6cce5a248c8.glb",
+    "sha256": "635cbc40be3e7ce15b49d3e1a8c9abd5b106bdb1b1d23af2bf90e6cce5a248c8",
+    "byteSize": 1436820,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/realistic-cars/hot-hatchback.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/realistic-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "fab901c9018e8c95d7157cb88427a458e865028d5547f00065310147cc5366ab",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "vehicle-hypercar": {
     "id": "vehicle-hypercar",
@@ -636,6 +714,19 @@
     "sourceSha256": "153bb0ff391dbcd816acb2f22cec30e212f65fffd6477ed903a20783cfbc2e3a",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "vehicle-hypercar-far": {
+    "id": "vehicle-hypercar-far",
+    "title": "\"Mid-Engine Supercar\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/4cd790ccf0c2b7a376e52ebb13b3c9698cb6227a917d6fac0c491f05624d0485.glb",
+    "sha256": "4cd790ccf0c2b7a376e52ebb13b3c9698cb6227a917d6fac0c491f05624d0485",
+    "byteSize": 1489268,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/realistic-cars/mid-engine-supercar.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/realistic-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "153bb0ff391dbcd816acb2f22cec30e212f65fffd6477ed903a20783cfbc2e3a",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "vehicle-jdm": {
     "id": "vehicle-jdm",
     "title": "\"Pro Drift Coupe\" by vinish.dev",
@@ -649,6 +740,19 @@
     "sourceSha256": "e9aa5f4467d41ce712f4a549ff4da50255fda86228a136d3031b765b1d2291f5",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "vehicle-jdm-far": {
+    "id": "vehicle-jdm-far",
+    "title": "\"Pro Drift Coupe\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/94ef304acbb1efbe76e753bf1c475c686cd088d0ee6e92ccdf94fef50c83bb77.glb",
+    "sha256": "94ef304acbb1efbe76e753bf1c475c686cd088d0ee6e92ccdf94fef50c83bb77",
+    "byteSize": 1333328,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/drift-and-drag-cars/pro-drift-coupe.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/drift-and-drag-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "e9aa5f4467d41ce712f4a549ff4da50255fda86228a136d3031b765b1d2291f5",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "vehicle-passenger-van": {
     "id": "vehicle-passenger-van",
     "title": "\"Passenger Van\" by vinish.dev",
@@ -661,6 +765,19 @@
     "license": "CC-BY-4.0",
     "sourceSha256": "0ddccdc5b6c92e7a45c06e2105b8f943df15a2c83f38845148eb8b07d07a971c",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-passenger-van-far": {
+    "id": "vehicle-passenger-van-far",
+    "title": "\"Passenger Van\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/51e70f13b3122e286523111d3ed2edf437e01386687d6ead18da0040cc6c719a.glb",
+    "sha256": "51e70f13b3122e286523111d3ed2edf437e01386687d6ead18da0040cc6c719a",
+    "byteSize": 1903904,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/vans/passenger-van.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/vans",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "0ddccdc5b6c92e7a45c06e2105b8f943df15a2c83f38845148eb8b07d07a971c",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "vehicle-pickup": {
     "id": "vehicle-pickup",
@@ -688,6 +805,32 @@
     "sourceSha256": "679d3c62a246b6d1cb5971b6d2e624f3e0d88bd6407f90ce5d0cd187100e733a",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "vehicle-pickup-covered-far": {
+    "id": "vehicle-pickup-covered-far",
+    "title": "\"Overland Pickup\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/582d185c47d089637091951ca39738247ef0f122d8e5dfc3d26847d0b66b7064.glb",
+    "sha256": "582d185c47d089637091951ca39738247ef0f122d8e5dfc3d26847d0b66b7064",
+    "byteSize": 1714404,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/offroad-4x4s/overland-pickup.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/offroad-4x4s",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "679d3c62a246b6d1cb5971b6d2e624f3e0d88bd6407f90ce5d0cd187100e733a",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-pickup-far": {
+    "id": "vehicle-pickup-far",
+    "title": "\"Desert Pre-Runner\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/c777d4f0d59316e84b8e193c6dd695b6f6d64e42b84c54355efaad0762f72f00.glb",
+    "sha256": "c777d4f0d59316e84b8e193c6dd695b6f6d64e42b84c54355efaad0762f72f00",
+    "byteSize": 1844612,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/offroad-4x4s/desert-prerunner.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/offroad-4x4s",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "b4b68503b19e41065379bad728ba5fdaa3a5c44ac21d51d8be756ff4d7425a07",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "vehicle-sedan": {
     "id": "vehicle-sedan",
     "title": "\"Executive Sedan\" by vinish.dev",
@@ -700,6 +843,19 @@
     "license": "CC-BY-4.0",
     "sourceSha256": "ebee0b15f33ea53442b8f0b803cceacba636f935bdc89b78220f4d18671b408c",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-sedan-far": {
+    "id": "vehicle-sedan-far",
+    "title": "\"Executive Sedan\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/8f3939a0a1a9355438331444219d1ba945500969968f766d6f084c45ada36816.glb",
+    "sha256": "8f3939a0a1a9355438331444219d1ba945500969968f766d6f084c45ada36816",
+    "byteSize": 1300112,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/realistic-cars/executive-sedan.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/realistic-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "ebee0b15f33ea53442b8f0b803cceacba636f935bdc89b78220f4d18671b408c",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
   "vehicle-sport": {
     "id": "vehicle-sport",
@@ -727,6 +883,19 @@
     "sourceSha256": "40990c9f7c06e5407d8f52186ec2a393322e339acfaf88cd8a50e382daa5f8b8",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   },
+  "vehicle-suv-far": {
+    "id": "vehicle-suv-far",
+    "title": "\"Luxury SUV\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/2ed6601443da3d1a52cde7ce02dd11c19b56e7afe804ff61ccecc1e6a7c1313a.glb",
+    "sha256": "2ed6601443da3d1a52cde7ce02dd11c19b56e7afe804ff61ccecc1e6a7c1313a",
+    "byteSize": 1486244,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/realistic-cars/luxury-suv.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/realistic-cars",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "40990c9f7c06e5407d8f52186ec2a393322e339acfaf88cd8a50e382daa5f8b8",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
   "vehicle-van": {
     "id": "vehicle-van",
     "title": "\"Panel Van\" by vinish.dev",
@@ -739,5 +908,18 @@
     "license": "CC-BY-4.0",
     "sourceSha256": "6bf198353f2b973690909a2ba1023106814ac12fccfd8225ee808bd8659a4d82",
     "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.5; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
+  },
+  "vehicle-van-far": {
+    "id": "vehicle-van-far",
+    "title": "\"Panel Van\" by vinish.dev distance LOD",
+    "objectKey": "android-street/assets/af7f5c77835bcc1c2a4339c20ed097a5bf44567441732dc337b7326c34374e74.glb",
+    "sha256": "af7f5c77835bcc1c2a4339c20ed097a5bf44567441732dc337b7326c34374e74",
+    "byteSize": 1898136,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://vinish-models.pages.dev/vans/panel-van.glb",
+    "sourcePage": "https://vinish.dev/free-3d-models/vans",
+    "license": "CC-BY-4.0",
+    "sourceSha256": "6bf198353f2b973690909a2ba1023106814ac12fccfd8225ee808bd8659a4d82",
+    "processing": "Silhouette-constrained mobile mesh simplification, ratio 0.1; hierarchy, skin and clips preserved. UVs and material graph preserved; embedded images capped at 1024, uniform color maps at 64."
   }
 }

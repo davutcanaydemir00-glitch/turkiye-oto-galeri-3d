@@ -50,6 +50,7 @@ import {
   clearFleetLoadError,
   createFleetVehicle,
   disposeFleetVehicle,
+  setFleetDetailForDistance,
   getFleetAssetIdForProfile,
   getFleetProfileLabel,
   loadFleetTemplate,
@@ -354,17 +355,17 @@ export default function GameWorld({
     const quality = resolveGraphicsQuality(preferences.quality, host.clientWidth);
     const qualityConfig = {
       low: {
-        pixelRatio: 0.9, maxRenderPixels: MAX_RENDER_PIXELS.low, shadows: true, shadowSize: 512, far: isCityEnvironment ? 1350 : 420, npc: 0.45,
+        pixelRatio: 0.85, maxRenderPixels: MAX_RENDER_PIXELS.low, shadows: false, shadowSize: 512, marketCullRadius: 42, far: isCityEnvironment ? 1350 : 420, npc: 0.45,
         trafficCap: 2, parkedCap: 1, pedestrianCap: 2,
         trafficLoadRadius: 62, trafficCullRadius: 72, parkedCullRadius: 58, pedestrianCullRadius: 54,
       },
       medium: {
-        pixelRatio: 1.05, maxRenderPixels: MAX_RENDER_PIXELS.medium, shadows: true, shadowSize: 768, far: isCityEnvironment ? 1500 : 660, npc: 0.72,
+        pixelRatio: 1.05, maxRenderPixels: MAX_RENDER_PIXELS.medium, shadows: true, shadowSize: 768, marketCullRadius: 58, far: isCityEnvironment ? 1500 : 660, npc: 0.72,
         trafficCap: 3, parkedCap: 2, pedestrianCap: 4,
         trafficLoadRadius: 78, trafficCullRadius: 92, parkedCullRadius: 72, pedestrianCullRadius: 68,
       },
       high: {
-        pixelRatio: 1.5, maxRenderPixels: MAX_RENDER_PIXELS.high, shadows: true, shadowSize: 2048, far: isCityEnvironment ? 1650 : 850, npc: 1,
+        pixelRatio: 1.5, maxRenderPixels: MAX_RENDER_PIXELS.high, shadows: true, shadowSize: 2048, marketCullRadius: 80, far: isCityEnvironment ? 1650 : 850, npc: 1,
         trafficCap: 9, parkedCap: 6, pedestrianCap: 12,
         trafficLoadRadius: 150, trafficCullRadius: 175, parkedCullRadius: 155, pedestrianCullRadius: 135,
       },
@@ -430,6 +431,7 @@ export default function GameWorld({
         qualityConfig.maxRenderPixels,
       ) * adaptiveScale;
     const frameSampler = createFrameRateGovernor();
+    let shadowFrame = 0;
     let renderWidth = Math.max(host.clientWidth, 1);
     let renderHeight = Math.max(host.clientHeight, 1);
     let currentRenderPixelRatio = pixelRatioForHost(renderWidth, renderHeight);
@@ -678,6 +680,7 @@ export default function GameWorld({
           suspensionUpgrade: upgrades.suspensionUpgrade,
           visualProfile: resolvedProfile,
           cosmetics: isPlayer ? vehicle.cosmetics : undefined,
+          withFarLod: !isPlayer,
         }))
         .then((instance) => installFleetModel(container, instance, isPlayer))
         .catch((error: unknown) => {
@@ -1886,7 +1889,8 @@ export default function GameWorld({
         statsElement.dataset.renderScale = adaptiveScale.toFixed(2);
         statsElement.dataset.frameMs = governor.averageMs.toFixed(1);
       }
-      if (!renderer.shadowMap.autoUpdate && Math.round(now / 16.7) % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      shadowFrame += 1;
+      if (!renderer.shadowMap.autoUpdate && shadowFrame % 3 === 0) renderer.shadowMap.needsUpdate = true;
       if (cityAssetController && now - lastCityAssetFocus >= 400) {
         cityAssetController.updateFocus(player.position);
         lastCityAssetFocus = now;
@@ -1977,10 +1981,10 @@ export default function GameWorld({
       });
       for (const actor of marketActors) {
         const target = actor.car.position.clone().add(new THREE.Vector3(-3.1, 0, .5));
-        actor.person?.update(dt, target, crowdFocus(), now / 1000, !inspectionTarget && onFootRef.current);
+        actor.person?.update(dt, target, crowdFocus(), now / 1000, !inspectionTarget && onFootRef.current, qualityConfig.marketCullRadius);
       }
       activeBuyer?.update(dt, player.position.clone().add(new THREE.Vector3(-3.1, 0, .5)),
-        crowdFocus(), now / 1000, !inspectionTarget && onFootRef.current);
+        crowdFocus(), now / 1000, !inspectionTarget && onFootRef.current, qualityConfig.marketCullRadius);
       marketActors.forEach((actor) => {
         if (!actor) return;
         const focus = crowdFocus();
@@ -2267,6 +2271,9 @@ export default function GameWorld({
       }
       const lightFocus = crowdFocus();
       if (now - lastVehicleShadowBudgetAt > 500) {
+        fleetInstances.forEach((model) => {
+          setFleetDetailForDistance(model, Math.sqrt(model.getWorldPosition(vehicleShadowPosition).distanceToSquared(camera.position)));
+        });
         const budget = quality === 'high' ? 6 : quality === 'medium' ? 3 : 1;
         const nearest = [...fleetInstances]
           .filter(model => model.parent?.visible)

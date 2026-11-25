@@ -41,6 +41,10 @@ export function createFrameRateGovernor(options: { min?: number; slowMs?: number
   let count = 0;
   let fastWindows = 0;
   let slowWindows = 0;
+  // Each upgrade that is followed by a slow window makes the next upgrade wait longer,
+  // so the resolution does not keep bouncing (each change reallocates the canvas).
+  let upgradePatience = 4;
+  let justUpgraded = false;
   return {
     sample(frameMs: number, now: number): GovernorDecision | null {
       if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 250) return null;
@@ -57,19 +61,23 @@ export function createFrameRateGovernor(options: { min?: number; slowMs?: number
       if (averageMs > slowMs) {
         fastWindows = 0;
         slowWindows += 1;
+        if (justUpgraded) upgradePatience = Math.min(40, upgradePatience * 2);
+        justUpgraded = false;
         if (scale > min) scale = Math.max(min, Math.round(scale * 0.85 * 100) / 100);
         else if (slowWindows >= 2) throttleShadows = true;
       } else if (averageMs < fastMs) {
         slowWindows = 0;
         fastWindows += 1;
-        if (fastWindows >= 3) {
+        if (fastWindows >= upgradePatience && (scale < 1 || throttleShadows)) {
           fastWindows = 0;
+          justUpgraded = true;
           if (throttleShadows) throttleShadows = false;
           else scale = Math.min(1, Math.round(scale * 1.1 * 100) / 100);
         }
       } else {
         slowWindows = 0;
         fastWindows = 0;
+        justUpgraded = false;
       }
       return scale !== previousScale || throttleShadows !== previousShadows
         ? { scale, throttleShadows, averageMs }
