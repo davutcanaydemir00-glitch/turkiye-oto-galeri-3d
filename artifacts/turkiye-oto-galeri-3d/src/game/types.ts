@@ -471,8 +471,8 @@ MARKET_STOCK.push(
   })),
 );
 
-export const TEST_FUNDS_REVISION = 1;
-export const TEST_FUNDS_AMOUNT = 5_000_000;
+export const TEST_FUNDS_REVISION = 2;
+export const TEST_FUNDS_AMOUNT = 50_000_000;
 
 /** Apply the requested test balance once; later purchases must stay spent. */
 export function applyTestFunds(save: GameSave): GameSave {
