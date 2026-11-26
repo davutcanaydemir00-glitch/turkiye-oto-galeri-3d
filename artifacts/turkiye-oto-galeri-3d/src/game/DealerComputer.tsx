@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import VehiclePreview from '@/components/VehiclePreview';
 import { formatLira, getVehicleValue, type NegotiationResult, type Vehicle } from './types';
 import type { WorldParking, WorldParkingPose } from './worldTrading';
-import { dealershipPlaceOf, freeDealershipPose } from './dealership';
+import { dealershipPlaceOf, freeDealershipPose, INDOOR_SHOWROOM_COUNT, SHOWROOM_SLOTS } from './dealership';
 
 type Props = {
   money: number;
@@ -37,8 +37,12 @@ function CarPhoto({ car }: { car: Vehicle }) {
 function placeLabel(pose: WorldParkingPose | undefined, active: boolean) {
   if (active) return 'Şu an kullanıyorsun';
   const place = dealershipPlaceOf(pose);
-  if (place.kind === 'showroom') return `Vitrin ${place.index + 1}`;
-  if (place.kind === 'parking') return place.index < 12 ? `Yan otopark ${place.index + 1}` : `Karşı otopark ${place.index - 11}`;
+  if (place.kind === 'showroom') {
+    return place.index < INDOOR_SHOWROOM_COUNT
+      ? `İç vitrin ${place.index + 1}`
+      : `Açık vitrin ${place.index - INDOOR_SHOWROOM_COUNT + 1}`;
+  }
+  if (place.kind === 'parking') return `Otopark ${place.index + 1}`;
   return 'Şehirde park halinde';
 }
 
@@ -111,7 +115,7 @@ export default function DealerComputer(props: Props) {
                 <option value="year-desc">Yıl: en yeni</option>
               </select>
               <small>
-                Teslimat: {deliveryPose ? placeLabel(deliveryPose, false) : 'yer yok, aracı galerinin önüne bırakılır'} · Vitrin {showroomCount}/8
+                Teslimat: {deliveryPose ? placeLabel(deliveryPose, false) : 'yer yok, aracı galerinin önüne bırakılır'} · Vitrin {showroomCount}/{SHOWROOM_SLOTS.length}
               </small>
             </div>
             <div className="dealer-site-grid">
@@ -161,7 +165,7 @@ export default function DealerComputer(props: Props) {
         ) : (
           <div className="dealer-site-body">
             <div className="dealer-site-toolbar">
-              <small>Vitrinde {showroomCount}/8 araç. Satışa çıkardığın araçlara gelen teklifleri buradan kabul edebilirsin; satışta %4 komisyon kesilir.</small>
+              <small>Vitrinde {showroomCount}/{SHOWROOM_SLOTS.length} araç. Satışa çıkardığın araçlara gelen teklifleri buradan kabul edebilirsin; satışta %4 komisyon kesilir.</small>
             </div>
             <div className="dealer-site-list">
               {ownedCars.map((car) => {

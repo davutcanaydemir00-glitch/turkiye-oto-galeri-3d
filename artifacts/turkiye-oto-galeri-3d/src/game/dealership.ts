@@ -18,7 +18,7 @@ export const SHOWROOM = {
 } as const;
 
 /** Front row near the glass, back row near the desk; every car faces the street. */
-export const SHOWROOM_SLOTS: readonly WorldParkingPose[] = [
+const INDOOR_SHOWROOM_SLOTS: readonly WorldParkingPose[] = [
   { x: -33, z: -21, yaw: Math.PI },
   { x: -29, z: -21, yaw: Math.PI },
   { x: -19, z: -21, yaw: Math.PI },
@@ -30,16 +30,16 @@ export const SHOWROOM_SLOTS: readonly WorldParkingPose[] = [
 ];
 
 /** Overflow car park on the west side of the showroom. */
-const SIDE_LOT_BAYS: WorldParkingPose[] = Array.from({ length: 12 }, (_, index) => ({
+export const PARKING_BAYS: readonly WorldParkingPose[] = Array.from({ length: 12 }, (_, index) => ({
   x: -46,
   z: -13.5 - index * 3,
   yaw: Math.PI / 2,
 }));
 
 /**
- * The second gallery car park: the empty block across the street, beside the
- * fuel station. One central aisle runs north from the street; cars park
- * head-in on both sides. Keep the order stable: saved poses match by position.
+ * Open-air showroom (açık vitrin): the block across the street, beside the
+ * fuel station. One central aisle runs north from the street; cars are
+ * displayed head-in on both sides. Keep the order stable: saved poses match by position.
  */
 export const ANNEX_LOT = { minX: -50.4, maxX: -31.2, minZ: 9.6, maxZ: 50.4, aisleX: -41 } as const;
 const ANNEX_BAY_ZS = Array.from({ length: 12 }, (_, index) => 14 + index * 3);
@@ -48,8 +48,9 @@ const ANNEX_LOT_BAYS: WorldParkingPose[] = ANNEX_BAY_ZS.flatMap((z) => [
   { x: -34.4, z, yaw: -Math.PI / 2 },
 ]);
 
-/** Side lot first (closest to the showroom), then the annex across the street. */
-export const PARKING_BAYS: readonly WorldParkingPose[] = [...SIDE_LOT_BAYS, ...ANNEX_LOT_BAYS];
+export const INDOOR_SHOWROOM_COUNT = INDOOR_SHOWROOM_SLOTS.length;
+/** Indoor showroom first, then the open-air showroom across the street. */
+export const SHOWROOM_SLOTS: readonly WorldParkingPose[] = [...INDOOR_SHOWROOM_SLOTS, ...ANNEX_LOT_BAYS];
 export const ANNEX_LOT_CENTER = { x: (ANNEX_LOT.minX + ANNEX_LOT.maxX) / 2, z: (ANNEX_LOT.minZ + ANNEX_LOT.maxZ) / 2 } as const;
 
 export const DEALER_COMPUTER = new THREE.Vector3(-24, 0, -33.6);
@@ -177,7 +178,7 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
   // Display bays: darker podium rectangles under each car.
   const bayMaterial = new THREE.MeshStandardMaterial({ color: '#2b2f33', roughness: 0.35, metalness: 0.2 });
   const bayEdge = new THREE.MeshStandardMaterial({ color: '#c0392b', roughness: 0.5 });
-  SHOWROOM_SLOTS.forEach((slot) => {
+  INDOOR_SHOWROOM_SLOTS.forEach((slot) => {
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 5.4), bayMaterial);
     pad.rotation.x = -Math.PI / 2;
     pad.position.set(slot.x, -0.03, slot.z);
@@ -305,7 +306,7 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
   lot.receiveShadow = true;
   group.add(lot);
   const paint = new THREE.MeshBasicMaterial({ color: '#e9e6dc' });
-  SIDE_LOT_BAYS.forEach((bay, index) => {
+  PARKING_BAYS.forEach((bay, index) => {
     for (const offset of index === 0 ? [-1.5, 1.5] : [-1.5]) {
       const line = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.12), paint);
       line.rotation.x = -Math.PI / 2;
@@ -340,15 +341,38 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
   annex.position.set(annexX, -0.042, annexZ);
   annex.receiveShadow = true;
   group.add(annex);
-  ANNEX_LOT_BAYS.forEach((bay, index) => {
-    const first = index < 2;
-    for (const offset of first ? [-1.5, 1.5] : [1.5]) {
-      const line = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.12), paint);
-      line.rotation.x = -Math.PI / 2;
-      line.position.set(bay.x, -0.03, bay.z + offset);
-      group.add(line);
-    }
+  // Display pads like the indoor showroom, with a red edge facing the aisle.
+  ANNEX_LOT_BAYS.forEach((bay) => {
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.7), bayMaterial);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(bay.x, -0.03, bay.z);
+    pad.receiveShadow = true;
+    group.add(pad);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.7), bayEdge);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set(bay.x + Math.sign(ANNEX_LOT.aisleX - bay.x) * 2.7, -0.028, bay.z);
+    group.add(strip);
   });
+  // Pennant strings along both long sides, as on a forecourt car lot.
+  const pennantColors = ['#c0392b', '#f4efe4', '#1d5fa8'].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide }));
+  const wire = new THREE.MeshBasicMaterial({ color: '#2b3033' });
+  for (const x of [ANNEX_LOT.minX + 0.2, ANNEX_LOT.maxX - 0.2]) {
+    for (const z of [ANNEX_LOT.minZ + 1.2, (ANNEX_LOT.minZ + ANNEX_LOT.maxZ) / 2, ANNEX_LOT.maxZ - 0.4]) {
+      box(group, [0.1, 4.2, 0.1], frame, [x, 2.1, z], false);
+    }
+    const wireLength = ANNEX_LOT.maxZ - 0.4 - (ANNEX_LOT.minZ + 1.2);
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, wireLength), wire);
+    line.position.set(x, 4.05, ANNEX_LOT.minZ + 1.2 + wireLength / 2);
+    group.add(line);
+    for (let z = ANNEX_LOT.minZ + 2, i = 0; z < ANNEX_LOT.maxZ - 0.8; z += 1.1, i++) {
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 3), pennantColors[i % 3]);
+      flag.rotation.x = Math.PI;
+      flag.scale.z = 0.12;
+      flag.rotation.y = Math.PI / 2;
+      flag.position.set(x, 3.78, z);
+      group.add(flag);
+    }
+  }
   // Dashed aisle centre line and a red gallery stripe at the entrance.
   for (let z = ANNEX_LOT.minZ + 2; z < ANNEX_LOT.maxZ - 1; z += 3) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.4), paint);
@@ -379,8 +403,8 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
     g.fillStyle = '#f4efe4';
     g.font = '800 64px "Barlow Condensed", "Arial Narrow", sans-serif';
     g.textAlign = 'left';
-    g.fillText('DRIVEX', 200, 92);
-    g.fillText('GALERİ', 200, 164);
+    g.fillText('AÇIK', 200, 92);
+    g.fillText('VİTRİN', 200, 164);
     g.fillStyle = '#c0392b';
     g.fillRect(200, 206, 280, 12);
   });
