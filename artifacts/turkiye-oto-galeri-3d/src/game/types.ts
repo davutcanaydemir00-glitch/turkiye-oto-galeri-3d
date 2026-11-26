@@ -74,9 +74,9 @@ export type StaffRole = 'sales' | 'mechanic' | 'manager';
 
 export const GALLERY_EXPANSION_COST = [0, 220_000, 480_000] as const;
 
-/** Indoor (8) plus open-air showroom (24); each expansion adds 4 bays in the side car park. */
+/** Indoor (8), forecourt (4) and open-air showroom (24); each expansion adds 4 bays in the side car park. */
 export function galleryCapacity(galleryLevel: number) {
-  return 32 + Math.max(0, Math.min(3, Math.floor(galleryLevel)) - 1) * 4;
+  return 36 + Math.max(0, Math.min(3, Math.floor(galleryLevel)) - 1) * 4;
 }
 export const STAFF_HIRE_COST: Record<StaffRole, number> = {
   sales: 18_000,

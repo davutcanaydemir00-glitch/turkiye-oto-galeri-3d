@@ -11,4 +11,4 @@
 - [Realistic asset sources](realistic-asset-sources.md) — vinish.dev cars + Innerscene CC0 people passed the realism bar; restart API after importing new asset ids.
 - [Google Play packaging](play-store-packaging.md) — shipped as a TWA from the published URL; keep manifest icons, privacy page, assetlinks.
 - [Fleet distance LOD](fleet-distance-lod.md) — non-player cars swap to a 3-mesh far GLB at distance; new vinish bodies need a -far import.
-- [Dealership and services](dealership-services.md) — indoor 8 + open-air 24 vitrin, then side car park; live fuel charges per chunk; wash charges only on completion.
+- [Dealership and services](dealership-services.md) — indoor 8 + front 4 + open-air 24 vitrin, then side car park; live fuel charges per chunk; wash charges only on completion.

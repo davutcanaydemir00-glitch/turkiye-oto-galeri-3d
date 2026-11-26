@@ -3,7 +3,7 @@ name: Dealership and city services
 description: Rules for the walk-in showroom, car park bays, live fuel pumps and drive-in wash.
 ---
 
-Owned cars always get a real bay: indoor showroom (8), then the open-air showroom across the street beside the fuel station (24), then the side car park (12); the active car is never assigned. Gallery capacity is 32 + 4 per expansion level; the side car park must hold every expansion car.
+Owned cars always get a real bay: indoor showroom (8), forecourt vitrin either side of the entrance (4; replaced two decorative non-owned cars at the user’s request), then the open-air showroom across the street (24), then the side car park (12); the active car is never assigned. Gallery capacity is 36 + 4 per expansion level; the side car park must hold every expansion car.
 Only append new bays, never reorder or move them: saved poses match bays by position. The user asked (2026-11-26) for the lot across the street to be part of the gallery and used as vitrin.
 **Why:** the user asked for one main gallery with room for exactly 8 cars for trading, plus a car park.
 **How to apply:** when changing capacity, slot geometry or the dealer plot, update the protected-place lists in both district files, the map pin and the dealership test together.

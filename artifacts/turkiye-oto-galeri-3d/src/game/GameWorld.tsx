@@ -959,21 +959,6 @@ export default function GameWorld({
       });
       return container;
     };
-    const showroom = activeRegion === 'city' ? [
-      { color: '#364d43', x: -19.5, z: -9.5, cat: 'Lüks otomobil' as const, profile: 'grand-tourer-stock' as const },
-      { color: '#d7d9d3', x: -12, z: -10, cat: 'Spor otomobil' as const, profile: 'coupe-stock' as const },
-    ] : [];
-    for (const s of showroom) {
-      const display = makeVehicleContainer(s.cat, s.color, 1);
-      display.position.set(s.x, elevationAt(s.x, s.z), s.z);
-      display.rotation.y = Math.PI + (s.x < -15 ? 0.35 : -0.3);
-      scene.add(display);
-      display.updateMatrixWorld(true);
-      const displayObstacle = new THREE.Box3().setFromObject(display);
-      obstacles.push(displayObstacle);
-      parkedColliderMap.set(display, displayObstacle);
-      scheduleFleetModel(display, s.cat, s.color, {}, false, s.profile);
-    }
     const marketActors: ParkedActor[] = [];
     let activeBuyer: ReturnType<typeof createMarketPerson> | undefined;
     const marketBays = expandedDistrict?.marketBays ?? [];

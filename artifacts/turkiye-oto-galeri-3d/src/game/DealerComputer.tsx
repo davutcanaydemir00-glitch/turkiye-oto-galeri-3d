@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import VehiclePreview from '@/components/VehiclePreview';
 import { formatLira, getVehicleValue, type NegotiationResult, type Vehicle } from './types';
 import type { WorldParking, WorldParkingPose } from './worldTrading';
-import { dealershipPlaceOf, freeDealershipPose, INDOOR_SHOWROOM_COUNT, SHOWROOM_SLOTS } from './dealership';
+import { dealershipPlaceOf, FRONT_SHOWROOM_COUNT, freeDealershipPose, INDOOR_SHOWROOM_COUNT, SHOWROOM_SLOTS, showroomAreaOf } from './dealership';
 
 type Props = {
   money: number;
@@ -38,9 +38,10 @@ function placeLabel(pose: WorldParkingPose | undefined, active: boolean) {
   if (active) return 'Şu an kullanıyorsun';
   const place = dealershipPlaceOf(pose);
   if (place.kind === 'showroom') {
-    return place.index < INDOOR_SHOWROOM_COUNT
-      ? `İç vitrin ${place.index + 1}`
-      : `Açık vitrin ${place.index - INDOOR_SHOWROOM_COUNT + 1}`;
+    const area = showroomAreaOf(place.index);
+    if (area === 'indoor') return `İç vitrin ${place.index + 1}`;
+    if (area === 'front') return `Ön vitrin ${place.index - INDOOR_SHOWROOM_COUNT + 1}`;
+    return `Açık vitrin ${place.index - INDOOR_SHOWROOM_COUNT - FRONT_SHOWROOM_COUNT + 1}`;
   }
   if (place.kind === 'parking') return `Otopark ${place.index + 1}`;
   return 'Şehirde park halinde';

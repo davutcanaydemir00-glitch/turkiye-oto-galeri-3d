@@ -48,9 +48,22 @@ const ANNEX_LOT_BAYS: WorldParkingPose[] = ANNEX_BAY_ZS.flatMap((z) => [
   { x: -34.4, z, yaw: -Math.PI / 2 },
 ]);
 
+/**
+ * Front vitrin on the forecourt between the glass facade and the pavement,
+ * two cars either side of the entrance lane, facing the street.
+ */
+const FRONT_SHOWROOM_SLOTS: readonly WorldParkingPose[] = [-33.5, -30, -18, -14.5].map((x) => ({ x, z: -12.7, yaw: Math.PI }));
+
 export const INDOOR_SHOWROOM_COUNT = INDOOR_SHOWROOM_SLOTS.length;
-/** Indoor showroom first, then the open-air showroom across the street. */
-export const SHOWROOM_SLOTS: readonly WorldParkingPose[] = [...INDOOR_SHOWROOM_SLOTS, ...ANNEX_LOT_BAYS];
+export const FRONT_SHOWROOM_COUNT = FRONT_SHOWROOM_SLOTS.length;
+/** Indoor showroom, then the forecourt, then the open-air showroom across the street. */
+export const SHOWROOM_SLOTS: readonly WorldParkingPose[] = [...INDOOR_SHOWROOM_SLOTS, ...FRONT_SHOWROOM_SLOTS, ...ANNEX_LOT_BAYS];
+
+export function showroomAreaOf(index: number): 'indoor' | 'front' | 'open' {
+  if (index < INDOOR_SHOWROOM_COUNT) return 'indoor';
+  if (index < INDOOR_SHOWROOM_COUNT + FRONT_SHOWROOM_COUNT) return 'front';
+  return 'open';
+}
 export const ANNEX_LOT_CENTER = { x: (ANNEX_LOT.minX + ANNEX_LOT.maxX) / 2, z: (ANNEX_LOT.minZ + ANNEX_LOT.maxZ) / 2 } as const;
 
 export const DEALER_COMPUTER = new THREE.Vector3(-24, 0, -33.6);
@@ -178,7 +191,7 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
   // Display bays: darker podium rectangles under each car.
   const bayMaterial = new THREE.MeshStandardMaterial({ color: '#2b2f33', roughness: 0.35, metalness: 0.2 });
   const bayEdge = new THREE.MeshStandardMaterial({ color: '#c0392b', roughness: 0.5 });
-  INDOOR_SHOWROOM_SLOTS.forEach((slot) => {
+  [...INDOOR_SHOWROOM_SLOTS, ...FRONT_SHOWROOM_SLOTS].forEach((slot) => {
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 5.4), bayMaterial);
     pad.rotation.x = -Math.PI / 2;
     pad.position.set(slot.x, -0.03, slot.z);
