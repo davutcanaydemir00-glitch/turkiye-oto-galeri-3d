@@ -4,9 +4,11 @@ import CityMap from './CityMap';
 import DealerComputer from './DealerComputer';
 import { createDealership, DEALER_COMPUTER, DEALER_COMPUTER_REACH } from './dealership';
 import {
-  FUEL_FLOW_PERCENT_PER_SECOND, FUEL_PRICE_PER_PERCENT, insideWashBay, litresFromPercent, nearPump,
-  WASH_DURATION_SECONDS, WASH_PRICE,
+  attendantServicePoint, FUEL_FLOW_PERCENT_PER_SECOND, FUEL_ORDER_AMOUNTS, FUEL_PRICE_PER_PERCENT, FUEL_SHOP_ITEMS,
+  FUEL_SHOP_REACH, fuelOrderRoom, insideWashBay, litresFromPercent, nearestPumpStop, nearPump, PUMP_ATTENDANT_HOMES,
+  WASH_DURATION_SECONDS, WASH_PRICE, type FuelOrder, type FuelShopItemId,
 } from './serviceStations';
+import { createStaffActor, type StaffActor } from './fuelStaff';
 import * as THREE from 'three';
 import { CITY_ASPHALT_Y, cityGroundHeight } from './cityLayout';
 import { sweepVehicle, vehicleHitsWorld, vehicleIntersectsObstacle } from './worldCollisions';
@@ -87,8 +89,11 @@ type GameWorldProps = {
   money: number;
   onBuyFuel: (percent: number) => void;
   onWash: () => void;
+  onBuyShopItem: (id: FuelShopItemId) => void;
 };
 
+/** What the pump attendant is doing for the player's car. */
+type FuelStage = 'idle' | 'coming' | 'filling' | 'done';
 type FuelSession = { percent: number; cost: number; paid: number; tank: number };
 
 type RendererMode = 'webgl' | 'fallback' | 'unavailable';
@@ -156,6 +161,7 @@ export default function GameWorld({
   money,
   onBuyFuel,
   onWash,
+  onBuyShopItem,
 }: GameWorldProps) {
   const [nearComputer, setNearComputer] = useState(false);
   const [computerOpen, setComputerOpen] = useState(false);
@@ -166,16 +172,16 @@ export default function GameWorld({
   const nearComputerRef = useRef(false);
   const computerOpenRef = useRef(false);
   computerOpenRef.current = computerOpen;
-  const fuelHoldRef = useRef(false);
-  useEffect(() => {
-    const release = () => { fuelHoldRef.current = false; };
-    window.addEventListener('pointerup', release);
-    window.addEventListener('blur', release);
-    return () => {
-      window.removeEventListener('pointerup', release);
-      window.removeEventListener('blur', release);
-    };
-  }, []);
+  const fuelOrderRef = useRef<{ order: FuelOrder; serial: number } | null>(null);
+  const [fuelStage, setFuelStage] = useState<FuelStage>('idle');
+  const [nearShop, setNearShop] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const nearShopRef = useRef(false);
+  const shopOpenRef = useRef(false);
+  shopOpenRef.current = shopOpen;
+  const placeFuelOrder = (order: FuelOrder | null) => {
+    fuelOrderRef.current = order === null ? null : { order, serial: (fuelOrderRef.current?.serial ?? 0) + 1 + Math.random() };
+  };
   const serviceRef = useRef({ money, onBuyFuel, onWash, cleanliness: vehicle.cleanliness ?? 100 });
   serviceRef.current = { money, onBuyFuel, onWash, cleanliness: vehicle.cleanliness ?? 100 };
   const hostRef = useRef<HTMLDivElement>(null);
@@ -1767,6 +1773,76 @@ export default function GameWorld({
     let fuelPending = 0;
     let fuelLastSentAt = 0;
     let session: FuelSession | null = null;
+    let orderSerial = 0;
+    let stage: FuelStage = 'idle';
+    let servingAttendant: { actor: StaffActor; leg: 0 | 1; home: (typeof PUMP_ATTENDANT_HOMES)[number] } | null = null;
+    const setStage = (next: FuelStage) => {
+      if (next === stage) return;
+      stage = next;
+      setFuelStage(next);
+    };
+    // Pump attendants (one per island) and the market cashier: Rocketbox (MIT) people.
+    const staff: Array<{ actor: StaffActor; templateIndex: number; uniform: boolean }> = [];
+    const attendants = serviceFixtures ? PUMP_ATTENDANT_HOMES.map((home, index) => {
+      const actor = createStaffActor(`fuel-attendant-${index}`, home.x, home.z, home.yaw, elevationAt(home.x, home.z));
+      scene.add(actor.group);
+      staff.push({ actor, templateIndex: index, uniform: true });
+      return { actor, home };
+    }) : [];
+    if (serviceFixtures) {
+      const { cashier } = serviceFixtures.shop;
+      const actor = createStaffActor('fuel-shop-cashier', cashier.x, cashier.z, cashier.yaw, elevationAt(cashier.x, cashier.z));
+      scene.add(actor.group);
+      staff.push({ actor, templateIndex: 2, uniform: false });
+      void loadCrowdTemplates([
+        ['person-rb-m11', 'rb-m11-staff-visual', 1.76],
+        ['person-rb-m07', 'rb-m07-staff-visual', 1.8],
+        ['person-rb-f13', 'rb-f13-staff-visual', 1.68],
+      ]).then((templates) => {
+        if (!active || contextLost || templates.length === 0) return;
+        staff.forEach(({ actor: person, templateIndex, uniform }, index) => {
+          const template = templates.find((item) => item.name.includes(['m11', 'm07', 'f13'][templateIndex])) ?? templates[index % templates.length];
+          const model = SkeletonUtils.clone(template) as THREE.Group;
+          model.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return;
+            object.castShadow = quality !== 'low';
+            const materials = (Array.isArray(object.material) ? object.material : [object.material]).map((source) => {
+              const material = source.clone();
+              // Station uniform: tint the shirt in the forecourt teal.
+              if (uniform && material instanceof THREE.MeshStandardMaterial && /original top/i.test(material.name)) material.color.set('#4f8f88');
+              return material;
+            });
+            object.material = Array.isArray(object.material) ? materials : materials[0];
+          });
+          person.setCharacter(model, (template.userData.crowdAnimations ?? []) as THREE.AnimationClip[]);
+        });
+      });
+    }
+    type ServingAttendant = { actor: StaffActor; leg: 0 | 1; home: (typeof PUMP_ATTENDANT_HOMES)[number] };
+    const returningAttendants = new Set<ServingAttendant>();
+    const sendAttendantHome = () => {
+      if (!servingAttendant) return;
+      const { actor, home } = servingAttendant;
+      // Back round the island end first, so the body never passes through the pump.
+      actor.walkTo(home.x, actor.group.position.z, home.yaw);
+      returningAttendants.add(servingAttendant);
+      servingAttendant = null;
+    };
+    const updateStaff = (dt: number) => {
+      const focus = crowdFocus();
+      returningAttendants.forEach((entry) => {
+        if (!entry.actor.arrived()) return;
+        const { home } = entry;
+        if (Math.hypot(entry.actor.group.position.x - home.x, entry.actor.group.position.z - home.z) > 0.2) entry.actor.walkTo(home.x, home.z, home.yaw);
+        else returningAttendants.delete(entry);
+      });
+      if (servingAttendant && servingAttendant.leg === 0 && servingAttendant.actor.arrived()) {
+        const point = attendantServicePoint(nearestPumpStop(player.position));
+        servingAttendant.leg = 1;
+        servingAttendant.actor.walkTo(point.x, point.z, point.yaw);
+      }
+      staff.forEach(({ actor }) => actor.update(dt, elevationAt, focus, 70));
+    };
     let lastDirtAt = 0;
     const dirtColor = new THREE.Color('#6f604a');
     const pumpCanvas = document.createElement('canvas');
@@ -1820,30 +1896,63 @@ export default function GameWorld({
       }
       const driving = !onFootRef.current && activeRef.current;
       const stopped = Math.abs(velocity) < 0.6;
-      // Fuel
+      // Fuel: the attendant walks to the car, then pumps; every chunk is paid as it flows.
+      updateStaff(dt);
       const atStop = driving && stopped && nearPump(player.position);
       if (atStop !== pumpWasActive) {
         pumpWasActive = atStop;
         setAtPump(atStop);
         if (!atStop) {
           flushFuel(now);
-          fuelHoldRef.current = false;
+          fuelOrderRef.current = null;
+          orderSerial = 0;
+          sendAttendantHome();
           session = null;
           setFuelSession(null);
+          setStage('idle');
         }
       }
-      if (atStop && fuelHoldRef.current) {
-        const tankRoom = 100 - fuelRef.current - fuelPending;
+      const order = atStop ? fuelOrderRef.current : null;
+      if (atStop && order && order.serial !== orderSerial) {
+        // A new order starts a new receipt on the pump.
+        flushFuel(now);
+        orderSerial = order.serial;
+        session = { percent: 0, cost: 0, paid: 0, tank: fuelRef.current };
+        setFuelSession({ ...session });
+        if (!servingAttendant) {
+          const stop = nearestPumpStop(player.position);
+          const attendant = attendants.find((item) => item.home.islandX === stop.x) ?? attendants[0];
+          if (attendant) {
+            for (const entry of returningAttendants) if (entry.actor === attendant.actor) returningAttendants.delete(entry);
+            const point = attendantServicePoint(stop);
+            servingAttendant = { actor: attendant.actor, home: attendant.home, leg: 0 };
+            attendant.actor.walkTo(attendant.home.x, point.z, point.yaw);
+          }
+        }
+        setStage(servingAttendant ? 'coming' : 'filling');
+      }
+      if (atStop && !order && (stage === 'coming' || stage === 'filling')) {
+        flushFuel(now);
+        sendAttendantHome();
+        setStage(session && session.percent > 0 ? 'done' : 'idle');
+      }
+      if (stage === 'coming' && servingAttendant?.leg === 1 && servingAttendant.actor.arrived()) setStage('filling');
+      if (atStop && order && stage === 'filling') {
+        const tankRoom = fuelOrderRoom(order.order, session?.cost ?? 0, fuelRef.current + fuelPending);
         const moneyRoom = serviceRef.current.money / FUEL_PRICE_PER_PERCENT - fuelPending;
         const step = Math.max(0, Math.min(FUEL_FLOW_PERCENT_PER_SECOND * dt, tankRoom, moneyRoom));
-        if (step > 0) {
+        if (step > 1e-4) {
           session ??= { percent: 0, cost: 0, paid: 0, tank: fuelRef.current };
           session.percent += step;
           session.cost = session.paid + (fuelPending + step) * FUEL_PRICE_PER_PERCENT;
           session.tank = Math.min(100, fuelRef.current + fuelPending + step);
           fuelPending += step;
         } else {
-          fuelHoldRef.current = false;
+          flushFuel(now);
+          fuelOrderRef.current = null;
+          sendAttendantHome();
+          setStage('done');
+          if (session) setFuelSession({ ...session });
         }
         if (now - fuelLastSentAt > 400) flushFuel(now);
       } else if (fuelPending > 0) {
@@ -1948,6 +2057,11 @@ export default function GameWorld({
         setComputerOpen(true);
         return;
       }
+      if (key === 'e' && !event.repeat && onFootRef.current && nearShopRef.current) {
+        setShopOpen((open) => !open);
+        return;
+      }
+      if (event.key === 'Escape' && shopOpenRef.current) { setShopOpen(false); return; }
       if ((key === 'e' || key === 'f') && !event.repeat) {
         togglePlayerMode();
         return;
@@ -2269,6 +2383,13 @@ export default function GameWorld({
             nearComputerRef.current = deskNear;
             setNearComputer(deskNear);
             dealership?.setComputerActive(deskNear);
+          }
+          const counter = serviceFixtures?.shop.counter;
+          const shopNear = !!counter && Math.hypot(walker.position.x - counter.x, walker.position.z - counter.z) < FUEL_SHOP_REACH;
+          if (shopNear !== nearShopRef.current) {
+            nearShopRef.current = shopNear;
+            setNearShop(shopNear);
+            if (!shopNear) setShopOpen(false);
           }
           if (knownMarketCarId !== nextMarketId) {
             knownMarketCarId = nextMarketId;
@@ -2692,6 +2813,7 @@ export default function GameWorld({
       marketFarAssignments.forEach((model) => disposeCrowdClone(model));
       marketFarAssignments.clear();
       marketHumanPool.forEach((model) => disposeCrowdClone(model));
+      staff.forEach(({ actor }) => actor.dispose());
       teleportMarketRef.current = () => {};
       inspectRef.current = () => {};
       setInspection(false);
@@ -3266,6 +3388,36 @@ export default function GameWorld({
           onClose={() => setComputerOpen(false)}
         />
       )}
+      {onFoot && nearShop && !shopOpen && !computerOpen && (
+        <button type="button" className="dealer-computer-prompt" onClick={() => setShopOpen(true)} data-testid="button-open-fuel-shop">
+          MARKET · ALIŞVERİŞ (E)
+        </button>
+      )}
+      {onFoot && shopOpen && (
+        <section className="fuel-shop-panel" aria-label="Benzinlik marketi" data-testid="fuel-shop-panel">
+          <div className="fuel-shop-head">
+            <strong>MARKET · 7/24</strong>
+            <span>Bakiye {money.toLocaleString('tr-TR')} ₺</span>
+            <button type="button" className="fuel-shop-close" onClick={() => setShopOpen(false)} data-testid="button-close-fuel-shop">KAPAT</button>
+          </div>
+          <div className="fuel-shop-items">
+            {FUEL_SHOP_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="fuel-shop-item"
+                disabled={money < item.price}
+                onClick={() => onBuyShopItem(item.id)}
+                data-testid={`button-shop-${item.id}`}
+              >
+                <b>{item.name}</b>
+                <small>{item.detail}</small>
+                <em>{item.price.toLocaleString('tr-TR')} ₺</em>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {!onFoot && atPump && (
         <section className="service-panel fuel-panel" aria-label="Yakıt pompası" data-testid="fuel-panel">
           <div className="service-panel-head">
@@ -3277,21 +3429,46 @@ export default function GameWorld({
             <span><b>{litresFromPercent(fuelSession?.percent ?? 0).toFixed(2)}</b> L</span>
             <span><b>{Math.round(fuelSession?.cost ?? 0).toLocaleString('tr-TR')}</b> ₺</span>
           </div>
-          <button
-            type="button"
-            className="fuel-hold-button"
-            disabled={vehicle.fuel >= 99.9 || money < FUEL_PRICE_PER_PERCENT}
-            onPointerDown={(event) => {
-              try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
-              fuelHoldRef.current = true;
-            }}
-            onPointerUp={() => { fuelHoldRef.current = false; }}
-            onPointerCancel={() => { fuelHoldRef.current = false; }}
-            onContextMenu={(event) => event.preventDefault()}
-            data-testid="button-hold-fuel"
-          >
-            {vehicle.fuel >= 99.9 ? 'DEPO DOLU' : money < FUEL_PRICE_PER_PERCENT ? 'BAKİYE YETERSİZ' : 'BASILI TUT · YAKIT AL'}
-          </button>
+          {fuelStage === 'coming' || fuelStage === 'filling' ? (
+            <div className="fuel-staff-row">
+              <small data-testid="text-fuel-stage">
+                {fuelStage === 'coming' ? 'Pompacı aracına geliyor…' : 'Pompacı yakıtı dolduruyor…'}
+              </small>
+              <button type="button" className="fuel-stop-button" onClick={() => placeFuelOrder(null)} data-testid="button-stop-fuel">DUR</button>
+            </div>
+          ) : (
+            <>
+              <small data-testid="text-fuel-stage">
+                {vehicle.fuel >= 99.9 ? 'Depo dolu. İyi yolculuklar!'
+                  : money < FUEL_PRICE_PER_PERCENT ? 'Bakiye yetersiz.'
+                  : fuelStage === 'done' ? 'Pompacı işini bitirdi. Ödeme alındı.'
+                  : 'Pompacıya söyle, o doldursun:'}
+              </small>
+              <div className="fuel-order-row">
+                <button
+                  type="button"
+                  className="fuel-hold-button"
+                  disabled={vehicle.fuel >= 99.9 || money < FUEL_PRICE_PER_PERCENT}
+                  onClick={() => placeFuelOrder('full')}
+                  data-testid="button-fuel-full"
+                >
+                  DEPOYU DOLDUR
+                </button>
+                {FUEL_ORDER_AMOUNTS.map((amount) => (
+                  <button
+                    key={amount}
+                    type="button"
+                    className="fuel-hold-button fuel-amount-button"
+                    disabled={vehicle.fuel >= 99.9 || money < FUEL_PRICE_PER_PERCENT}
+                    onClick={() => placeFuelOrder(amount)}
+                    data-testid={`button-fuel-${amount}`}
+                  >
+                    {amount.toLocaleString('tr-TR')} ₺
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </section>
       )}
       {!onFoot && (washProgress !== null || washHint) && (

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import {
   CITY_ASPHALT_Y, CITY_HALF_SIZE, CITY_ROADS, CITY_ROAD_HALF_WIDTH,
-  CITY_SIDEWALK_OUTER, CITY_SIDEWALK_Y, sidewalkSites,
+  CITY_SIDEWALK_OUTER, CITY_SIDEWALK_Y, sidewalkGapAt, sidewalkSites,
 } from './cityLayout';
 
 export function createCityStreets(scene: THREE.Scene, obstacles: THREE.Box3[], asphalt?: THREE.Material) {
   const up = new THREE.Vector3(0, 1, 0);
   const transforms = new Map<string, THREE.Matrix4[]>();
   const add = (kind: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0) => {
+    if (kind === 'sidewalk' && sidewalkGapAt(x, z)) return;
     const list = transforms.get(kind) ?? [];
     list.push(new THREE.Matrix4().compose(
       new THREE.Vector3(x, y, z),

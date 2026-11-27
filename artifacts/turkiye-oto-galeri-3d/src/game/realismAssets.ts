@@ -108,7 +108,7 @@ export const ASSET_CREDITS = [
     changes: 'Arabaların ve camların PBR çevre yansıması; gökyüzü ve İstanbul geometrisi yerine kullanılmaz.',
   },
   {
-    title: 'Microsoft Rocketbox · gerçekçi insan karakterleri (oyuncu, yayalar, pazar)',
+    title: 'Microsoft Rocketbox · gerçekçi insan karakterleri (oyuncu, yayalar, pazar, benzinlik personeli)',
     author: 'Microsoft Rocketbox Avatar Library',
     license: 'MIT · https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md',
     url: 'https://github.com/microsoft/Microsoft-Rocketbox',

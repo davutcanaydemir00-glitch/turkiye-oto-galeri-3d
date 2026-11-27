@@ -2602,3 +2602,21 @@
 .fuel-hold-button:active { background: #f3bf5c; }
 .fuel-hold-button:disabled { opacity: .5; }
 .dealer-site-photo .vehicle-preview-caption { display: none; }
+.fuel-order-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
+.fuel-order-row .fuel-hold-button { min-height: 40px; font-size: 12px; }
+.fuel-amount-button { background: #2f5d57; color: #f3efe2; }
+.fuel-amount-button:active { background: #3d756d; }
+.fuel-staff-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fuel-stop-button { border: 1px solid #e0a33b; border-radius: 6px; min-height: 36px; padding: 0 16px; background: transparent; color: #f3bf5c; font-weight: 900; letter-spacing: .06em; }
+.fuel-shop-panel { position: absolute; z-index: 17; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 220px)); max-height: calc(100vh - 40px); overflow: auto; padding: 12px 14px; border-radius: 10px; background: #10211ff5; border: 1px solid #d9bc7866; color: #f3efe2; pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
+.fuel-shop-head { display: flex; align-items: center; gap: 10px; }
+.fuel-shop-head span { margin-left: auto; }
+.fuel-shop-head strong { font-size: 15px; letter-spacing: .08em; color: #e9c681; }
+.fuel-shop-head span { font-size: 12px; color: #a9cfc3; }
+.fuel-shop-items { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.fuel-shop-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 6px 10px; border-radius: 7px; border: 1px solid #7dffcf33; background: #1a312df0; color: #f3efe2; }
+.fuel-shop-item b { font-size: 13px; }
+.fuel-shop-item small { font-size: 11px; color: #a9cfc3; }
+.fuel-shop-item em { font-style: normal; font-weight: 900; color: #e9c681; font-size: 13px; }
+.fuel-shop-item:disabled { opacity: .45; }
+.fuel-shop-close { border: 1px solid #a9cfc355; border-radius: 6px; padding: 5px 12px; background: transparent; color: #f3efe2; font-weight: 800; }

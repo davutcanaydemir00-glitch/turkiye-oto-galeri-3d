@@ -4,7 +4,7 @@ import GameWorld from '@/game/GameWorld';
 import '@/game/game-app.css';
 import { purchaseMarketVehicle } from '@/game/journeyRules';
 import { assignDefaultDealershipPoses } from '@/game/dealership';
-import { FUEL_PRICE_PER_PERCENT, WASH_PRICE } from '@/game/serviceStations';
+import { buyFuelShopItem, FUEL_PRICE_PER_PERCENT, WASH_PRICE } from '@/game/serviceStations';
 import { acceptWorldBuyer, buyerOffer, type WorldParkingPose } from '@/game/worldTrading';
 import { readWorldPreferences, writeWorldPreferences } from '@/game/worldPreferences';
 import type { WorldPreferences } from '@/game/worldPreferences';
@@ -752,6 +752,11 @@ function App() {
           money={save.money}
           onBuyFuel={buyFuelChunk}
           onWash={washActiveCar}
+          onBuyShopItem={(id) => setSave((current) => {
+            const result = buyFuelShopItem(current, id);
+            setNotice(result.message);
+            return result.save;
+          })}
           onCrash={() => {
             updateVehicle(vehicle.id, (car) => ({
               ...car,

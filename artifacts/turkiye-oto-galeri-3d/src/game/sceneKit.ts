@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { VehicleClass } from './types';
+import { FUEL_SHOP } from './cityLayout';
 import { createDetailedVehicle } from './vehicleGeometry';
 
 /* ---------- helpers ---------- */
@@ -465,6 +466,8 @@ export function createPedestrian(i: number) {
 /* ---------- city ---------- */
 export type CityServiceFixtures = {
   pumps: { x: number; z: number; screen: THREE.Mesh }[];
+  /** Walk-in market behind the pumps: counter front (where the customer stands) and the cashier spot. */
+  shop: { counter: { x: number; z: number }; cashier: { x: number; z: number; yaw: number } };
   wash: { sideBrushes: THREE.Mesh[]; overheadBrush: THREE.Mesh; spray: THREE.Points };
 };
 
@@ -623,7 +626,156 @@ function addCityServiceFixtures(
     obstacles.push(new THREE.Box3(new THREE.Vector3(x - 0.4, 0, 14.5), new THREE.Vector3(x + 0.4, 4.4, 15.5)));
   }
   obstacles.push(new THREE.Box3(new THREE.Vector3(49.1, 0, 12), new THREE.Vector3(49.5, 1.3, 18)));
-  return { pumps, wash: { sideBrushes, overheadBrush, spray } };
+  const shop = addFuelShop(scene, night, obstacles);
+  return { pumps, shop, wash: { sideBrushes, overheadBrush, spray } };
+}
+
+/** Walk-in fuel-station market: glass front with a door, shelves, fridges and a till. */
+function addFuelShop(scene: THREE.Scene, night: boolean, obstacles: THREE.Box3[]): CityServiceFixtures['shop'] {
+  const { minX, maxX, minZ, maxZ, floorY } = FUEL_SHOP;
+  const height = 3.6;
+  const cx = (minX + maxX) / 2;
+  const doorHalf = 1.0;
+  const group = new THREE.Group();
+  group.name = 'city-fuel-shop';
+  const wall = new THREE.MeshStandardMaterial({ color: '#d9d4c6', roughness: 0.85 });
+  const inner = new THREE.MeshStandardMaterial({ color: '#efece4', roughness: 0.8, emissive: '#fff6e4', emissiveIntensity: night ? 0.22 : 0.12 });
+  const floor = new THREE.MeshStandardMaterial({ color: '#c9c6bd', roughness: 0.45, metalness: 0.05 });
+  const teal = new THREE.MeshStandardMaterial({ color: '#315e5b', roughness: 0.42, metalness: 0.3 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#a9c8cc', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+  const frame = new THREE.MeshStandardMaterial({ color: '#2b3033', roughness: 0.4, metalness: 0.6 });
+  const shelfMaterial = new THREE.MeshStandardMaterial({ color: '#f4f2ec', roughness: 0.6, metalness: 0.1 });
+  const counterTop = new THREE.MeshStandardMaterial({ color: '#3b3a37', roughness: 0.35 });
+  const fridgeGlow = new THREE.MeshStandardMaterial({ color: '#dff4ff', emissive: '#cdeeff', emissiveIntensity: 0.65, roughness: 0.1 });
+  const lightPanel = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fffaf0', emissiveIntensity: 1.1 });
+  const solid = (x0: number, z0: number, x1: number, z1: number, top: number) =>
+    obstacles.push(new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, top, z1)));
+
+  const floorSlab = mesh(new THREE.BoxGeometry(maxX - minX, floorY, maxZ - minZ), floor, cx, floorY / 2, (minZ + maxZ) / 2, group);
+  floorSlab.receiveShadow = true;
+  // Shell: back, sides, roof; the front is glass either side of the door.
+  mesh(new THREE.BoxGeometry(maxX - minX, height, 0.2), wall, cx, height / 2, maxZ - 0.1, group).castShadow = true;
+  for (const x of [minX + 0.1, maxX - 0.1]) mesh(new THREE.BoxGeometry(0.2, height, maxZ - minZ), wall, x, height / 2, (minZ + maxZ) / 2, group).castShadow = true;
+  mesh(new THREE.BoxGeometry(maxX - minX + 0.3, 0.3, maxZ - minZ + 0.3), wall, cx, height + 0.15, (minZ + maxZ) / 2, group).castShadow = true;
+  mesh(new THREE.PlaneGeometry(maxX - minX - 0.4, maxZ - minZ - 0.4).rotateX(Math.PI / 2), inner, cx, height - 0.01, (minZ + maxZ) / 2, group);
+  for (const x of [minX + 0.11, maxX - 0.11]) {
+    mesh(new THREE.PlaneGeometry(maxZ - minZ - 0.3, height - 0.2).rotateY(x < cx ? Math.PI / 2 : -Math.PI / 2), inner, x + (x < cx ? 0.1 : -0.1), height / 2, (minZ + maxZ) / 2, group);
+  }
+  mesh(new THREE.PlaneGeometry(maxX - minX - 0.4, height - 0.2).rotateY(Math.PI), inner, cx, height / 2, maxZ - 0.21, group);
+  // Fascia above the glass, with the shop sign.
+  mesh(new THREE.BoxGeometry(maxX - minX, 0.9, 0.22), teal, cx, height - 0.45, minZ + 0.1, group);
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 0.62),
+    new THREE.MeshStandardMaterial({
+      map: signTex('MARKET · 7/24', '#315e5b', '#f2e9d7', 768, 120),
+      emissive: night ? '#d9e6d2' : '#000000',
+      emissiveIntensity: night ? 0.35 : 0,
+      roughness: 0.6,
+    }),
+  );
+  sign.position.set(cx, height - 0.45, minZ - 0.02);
+  sign.rotation.y = Math.PI;
+  group.add(sign);
+  const glassTop = height - 0.9;
+  for (const [x0, x1] of [[minX + 0.2, cx - doorHalf], [cx + doorHalf, maxX - 0.2]] as const) {
+    const pane = mesh(new THREE.PlaneGeometry(x1 - x0, glassTop - floorY), glass, (x0 + x1) / 2, (glassTop + floorY) / 2, minZ + 0.1, group);
+    pane.rotation.y = Math.PI;
+    pane.renderOrder = 3;
+    mesh(new THREE.BoxGeometry(x1 - x0, 0.12, 0.14), frame, (x0 + x1) / 2, floorY + 0.06, minZ + 0.1, group);
+    for (const x of [x0, (x0 + x1) / 2, x1]) mesh(new THREE.BoxGeometry(0.08, glassTop - floorY, 0.14), frame, x, (glassTop + floorY) / 2, minZ + 0.1, group);
+    solid(x0, minZ - 0.05, x1, minZ + 0.25, height);
+  }
+  mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.16, 0.12, 0.16), frame, cx, glassTop, minZ + 0.1, group);
+  solid(minX - 0.05, minZ, minX + 0.25, maxZ, height);
+  solid(maxX - 0.25, minZ, maxX + 0.05, maxZ, height);
+  solid(minX, maxZ - 0.25, maxX, maxZ + 0.05, height);
+  // Ceiling lights.
+  for (const x of [cx - 2.4, cx, cx + 2.4]) mesh(new THREE.BoxGeometry(1.2, 0.04, 0.4), lightPanel, x, height - 0.04, (minZ + maxZ) / 2, group);
+
+  // Wall shelves with products on the west side, drinks fridges on the east side.
+  const productColors = ['#c8402f', '#e3b23c', '#2f6aa8', '#3c8a4f', '#f1ece0', '#7b3f8c', '#e07a2d', '#1f2a36'];
+  const productMaterials = productColors.map((value) => new THREE.MeshStandardMaterial({ color: value, roughness: 0.45 }));
+  const bottleGeometry = new THREE.CylinderGeometry(0.035, 0.035, 0.26, 8);
+  const packGeometry = new THREE.BoxGeometry(0.09, 0.14, 0.05);
+  const productGeometry = new THREE.BoxGeometry(0.16, 0.24, 0.12);
+  const products = new THREE.InstancedMesh(productGeometry, new THREE.MeshStandardMaterial({ roughness: 0.55 }), 320);
+  let productIndex = 0;
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
+  const shelfX = minX + 0.55;
+  const shelf = mesh(new THREE.BoxGeometry(0.6, 2.1, maxZ - minZ - 1.4), shelfMaterial, shelfX, floorY + 1.05, (minZ + maxZ) / 2 + 0.25, group);
+  shelf.castShadow = true;
+  solid(minX, minZ + 0.85, shelfX + 0.35, maxZ - 0.3, 2.3);
+  for (let level = 0; level < 4; level++) {
+    const y = floorY + 0.45 + level * 0.48;
+    mesh(new THREE.BoxGeometry(0.62, 0.04, maxZ - minZ - 1.4), frame, shelfX + 0.04, y - 0.14, (minZ + maxZ) / 2 + 0.25, group);
+    for (let z = minZ + 1.05; z < maxZ - 0.5 && productIndex < products.count; z += 0.19) {
+      matrix.makeTranslation(shelfX + 0.26, y, z);
+      products.setMatrixAt(productIndex, matrix);
+      products.setColorAt(productIndex, color.set(productColors[(productIndex * 7 + level) % productColors.length]));
+      productIndex++;
+    }
+  }
+  // A free-standing snack gondola in the middle-left of the floor.
+  const gondolaX = cx - 2.1;
+  mesh(new THREE.BoxGeometry(0.9, 1.3, 1.8), shelfMaterial, gondolaX, floorY + 0.65, minZ + 2.2, group).castShadow = true;
+  solid(gondolaX - 0.5, minZ + 1.25, gondolaX + 0.5, minZ + 3.15, 1.4);
+  for (const side of [-1, 1]) {
+    for (let level = 0; level < 3; level++) {
+      for (let z = minZ + 1.4; z < minZ + 3.05 && productIndex < products.count; z += 0.19) {
+        matrix.makeTranslation(gondolaX + side * 0.5, floorY + 0.35 + level * 0.4, z);
+        products.setMatrixAt(productIndex, matrix);
+        products.setColorAt(productIndex, color.set(productColors[(productIndex * 5 + level) % productColors.length]));
+        productIndex++;
+      }
+    }
+  }
+  products.count = productIndex;
+  products.instanceMatrix.needsUpdate = true;
+  if (products.instanceColor) products.instanceColor.needsUpdate = true;
+  group.add(products);
+  const fridgeX = maxX - 0.6;
+  for (const z of [minZ + 1.3, minZ + 2.45]) {
+    mesh(new THREE.BoxGeometry(0.7, 2.2, 1.1), frame, fridgeX, floorY + 1.1, z, group).castShadow = true;
+    const door = mesh(new THREE.PlaneGeometry(0.98, 1.9), fridgeGlow, fridgeX - 0.36, floorY + 1.15, z, group);
+    door.rotation.y = -Math.PI / 2;
+    for (let level = 0; level < 4; level++) {
+      for (let k = -2; k <= 2; k++) {
+        const bottle = mesh(bottleGeometry, productMaterials[(level + k + 8) % productColors.length], fridgeX - 0.42, floorY + 0.45 + level * 0.45, z + k * 0.18, group);
+        bottle.castShadow = false;
+      }
+    }
+  }
+  solid(fridgeX - 0.4, minZ + 0.7, maxX, minZ + 3.05, 2.3);
+
+  // Till counter across the back, cashier behind it.
+  const counterZ = maxZ - 1.25;
+  const counterX = cx + 1.2;
+  mesh(new THREE.BoxGeometry(2.8, 1.0, 0.7), teal, counterX, floorY + 0.5, counterZ, group).castShadow = true;
+  mesh(new THREE.BoxGeometry(2.9, 0.06, 0.8), counterTop, counterX, floorY + 1.03, counterZ, group);
+  mesh(new THREE.BoxGeometry(0.42, 0.3, 0.05), frame, counterX - 0.6, floorY + 1.25, counterZ + 0.1, group);
+  mesh(new THREE.BoxGeometry(0.4, 0.26, 0.02), fridgeGlow, counterX - 0.6, floorY + 1.25, counterZ + 0.07, group).rotation.y = Math.PI;
+  // Cigarette/sundries cabinet behind the cashier.
+  mesh(new THREE.BoxGeometry(2.6, 1.4, 0.2), shelfMaterial, counterX, floorY + 1.9, maxZ - 0.36, group);
+  for (let k = 0; k < 24; k++) {
+    mesh(packGeometry, productMaterials[k % productColors.length], counterX - 1.15 + (k % 12) * 0.21, floorY + 1.6 + Math.floor(k / 12) * 0.45, maxZ - 0.49, group);
+  }
+  solid(counterX - 1.45, counterZ - 0.4, counterX + 1.45, counterZ + 0.4, 1.1);
+  // Low staff-only partitions close the space behind the till on both sides.
+  const eastStart = counterX + 1.45;
+  mesh(new THREE.BoxGeometry(maxX - 0.2 - eastStart, 1.0, 0.5), teal, (eastStart + maxX - 0.2) / 2, floorY + 0.5, counterZ, group);
+  solid(eastStart, counterZ - 0.3, maxX, counterZ + 0.3, 1.1);
+  const westEnd = counterX - 1.45;
+  const westStart = shelfX + 0.3;
+  mesh(new THREE.BoxGeometry(westEnd - westStart, 1.0, 0.12), shelfMaterial, (westStart + westEnd) / 2, floorY + 0.5, counterZ + 0.2, group);
+  solid(westStart, counterZ, westEnd, counterZ + 0.4, 1.1);
+  // Floor mat at the door.
+  mesh(new THREE.BoxGeometry(1.6, 0.01, 1.0), frame, cx, floorY + 0.005, minZ + 0.75, group);
+  scene.add(group);
+  return {
+    counter: { x: counterX, z: counterZ - 0.95 },
+    cashier: { x: counterX, z: counterZ + 0.6, yaw: 0 },
+  };
 }
 
 export function createCity(
@@ -874,11 +1026,14 @@ export function createCity(
   if (options.serviceFixtures) {
     serviceFixtures = addCityServiceFixtures(scene, night, obstacles, pavementMaterial, brickMaterial);
   }
-  const shop = mesh(new THREE.BoxGeometry(9, 3.6, 5), dWall, -15, 2.0, 21.5, station);
-  shop.castShadow = true;
-  mesh(new THREE.BoxGeometry(7.2, 2.2, 0.08), shopGlass, -15, 1.6, 18.96, station);
+  // With service fixtures the shop is the walk-in market built by addFuelShop.
+  if (!options.serviceFixtures) {
+    const shop = mesh(new THREE.BoxGeometry(9, 3.6, 5), dWall, -15, 2.0, 21.5, station);
+    shop.castShadow = true;
+    mesh(new THREE.BoxGeometry(7.2, 2.2, 0.08), shopGlass, -15, 1.6, 18.96, station);
+    obstacles.push(new THREE.Box3(new THREE.Vector3(-19.7, 0, 18.8), new THREE.Vector3(-10.3, 4, 24.2)));
+  }
   scene.add(station);
-  obstacles.push(new THREE.Box3(new THREE.Vector3(-19.7, 0, 18.8), new THREE.Vector3(-10.3, 4, 24.2)));
 
   // Service (block 15,15)
   const service = new THREE.Group();

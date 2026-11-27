@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldParking, WorldParkingPose } from './worldTrading';
+import { CITY_SIDEWALK_GAPS } from './cityLayout';
 
 /**
  * The player's main dealership: a walk-in / drive-in showroom with eight
@@ -310,6 +311,14 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
   forecourt.position.set(centerX, -0.04, (maxZ + -9.4) / 2);
   forecourt.receiveShadow = true;
   group.add(forecourt);
+  // No kerb in front of the gallery: the paving runs to the street edge.
+  for (const gap of CITY_SIDEWALK_GAPS) {
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(gap.maxX - gap.minX, gap.maxZ - gap.minZ + 0.25), forecourt.material);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set((gap.minX + gap.maxX) / 2, gap.groundY, (gap.minZ + gap.maxZ) / 2 - 0.12);
+    apron.receiveShadow = true;
+    group.add(apron);
+  }
   const lot = new THREE.Mesh(
     new THREE.PlaneGeometry(14, 41),
     new THREE.MeshStandardMaterial({ color: '#4a4c4f', roughness: 0.92 }),

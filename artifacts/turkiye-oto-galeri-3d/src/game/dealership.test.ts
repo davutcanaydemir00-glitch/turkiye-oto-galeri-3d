@@ -44,3 +44,37 @@ assert.ok(nearPump({ x: -18, z: 12.7 }) && nearPump({ x: -12, z: 17.4 }));
 assert.ok(!nearPump({ x: -15, z: 30 }));
 assert.ok(insideWashBay({ x: 45, z: 15 }) && !insideWashBay({ x: 45, z: 20 }));
 console.log('dealership tests passed');
+
+// Gallery frontage has no raised kerb; the paving runs to the asphalt.
+{
+  const { cityGroundHeight } = await import('./cityLayout');
+  assert.ok(cityGroundHeight(-30, -7) < 0.05, 'no sidewalk in front of the gallery');
+  assert.equal(cityGroundHeight(-30, 7), 0.2, 'other side of the street keeps its sidewalk');
+  assert.equal(cityGroundHeight(-70, -7), 0.2, 'next block keeps its sidewalk');
+}
+
+// Pump attendant orders and the fuel-station market never overcharge.
+{
+  const { attendantServicePoint, buyFuelShopItem, FUEL_SHOP_ITEMS, fuelOrderRoom, PUMP_STOPS, FUEL_PRICE_PER_PERCENT } = await import('./serviceStations');
+  const { makeNewGame } = await import('./types');
+  assert.equal(fuelOrderRoom('full', 0, 40), 60);
+  assert.equal(fuelOrderRoom(1000, 0, 40), 1000 / FUEL_PRICE_PER_PERCENT);
+  assert.equal(fuelOrderRoom(500, 500, 40), 0, 'budget order stops at its amount');
+  assert.equal(fuelOrderRoom(1000, 0, 99), 1, 'never past a full tank');
+  for (const stop of PUMP_STOPS) {
+    const point = attendantServicePoint(stop);
+    assert.ok(Math.abs(point.z - 15) > 0.75 && Math.abs(point.z - stop.z) < 1.5, 'attendant stands between island and car');
+  }
+  const save = makeNewGame();
+  const car = save.ownedCars.find((item) => item.id === save.activeVehicleId) ?? save.ownedCars[0];
+  const thirsty = { ...save, money: 5000, ownedCars: save.ownedCars.map((item) => item.id === car.id ? { ...item, fuel: 30, cleanliness: 50 } : item) };
+  const jerrycan = FUEL_SHOP_ITEMS.find((item) => item.id === 'jerrycan')!;
+  const bought = buyFuelShopItem(thirsty, 'jerrycan');
+  assert.equal(bought.save.money, 5000 - jerrycan.price);
+  assert.equal(bought.save.ownedCars.find((item) => item.id === car.id)!.fuel, 50);
+  const full = { ...thirsty, ownedCars: thirsty.ownedCars.map((item) => item.id === car.id ? { ...item, fuel: 100 } : item) };
+  assert.equal(buyFuelShopItem(full, 'jerrycan').save.money, 5000, 'full tank: jerrycan not charged');
+  const poor = { ...thirsty, money: 10 };
+  assert.equal(buyFuelShopItem(poor, 'tea-simit').save, poor, 'no purchase without money');
+  assert.equal(buyFuelShopItem(thirsty, 'water').save.money, 5000 - 15);
+}

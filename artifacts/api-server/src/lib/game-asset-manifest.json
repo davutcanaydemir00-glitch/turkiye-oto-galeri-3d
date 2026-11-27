@@ -1089,5 +1089,41 @@
     "sourcePage": "https://github.com/microsoft/Microsoft-Rocketbox",
     "license": "MIT",
     "processing": "FBX to GLB; 81-bone rig kept; textures 256/128 px, no normal maps; Rocketbox idle_breathe_01, walk_neutral_01, run_neutral_01 clips, root motion locked in place."
+  },
+  "person-rb-m11": {
+    "id": "person-rb-m11",
+    "title": "Rocketbox Male_Adult_11 fuel station staff with idle/walk/run",
+    "objectKey": "android-street/assets/787fa00d158538e06f82ce00269a861ff3933e0ee51e019c33fc05b64d23b451.glb",
+    "sha256": "787fa00d158538e06f82ce00269a861ff3933e0ee51e019c33fc05b64d23b451",
+    "byteSize": 2327808,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Male_Adult_11",
+    "sourcePage": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "license": "MIT",
+    "processing": "FBX to GLB; 81-bone rig kept; body 1024 px, head 512 px color + normal maps, alpha-tested hair; Rocketbox idle_breathe_01, walk_neutral_01, run_neutral_01 clips, root motion locked in place."
+  },
+  "person-rb-m07": {
+    "id": "person-rb-m07",
+    "title": "Rocketbox Male_Adult_07 fuel station staff with idle/walk/run",
+    "objectKey": "android-street/assets/abe59831bd3758c9019b0e55b43f669777b63d333fcb53a6fa66ec443580d618.glb",
+    "sha256": "abe59831bd3758c9019b0e55b43f669777b63d333fcb53a6fa66ec443580d618",
+    "byteSize": 2735492,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Male_Adult_07",
+    "sourcePage": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "license": "MIT",
+    "processing": "FBX to GLB; 81-bone rig kept; body 1024 px, head 512 px color + normal maps, alpha-tested hair; Rocketbox idle_breathe_01, walk_neutral_01, run_neutral_01 clips, root motion locked in place."
+  },
+  "person-rb-f13": {
+    "id": "person-rb-f13",
+    "title": "Rocketbox Female_Adult_13 fuel station staff with idle/walk/run",
+    "objectKey": "android-street/assets/52365e22ad98c513b1b59d93c2be516710a25060069eaf31885b5868ec2c9004.glb",
+    "sha256": "52365e22ad98c513b1b59d93c2be516710a25060069eaf31885b5868ec2c9004",
+    "byteSize": 3288568,
+    "contentType": "model/gltf-binary",
+    "sourceUrl": "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Female_Adult_13",
+    "sourcePage": "https://github.com/microsoft/Microsoft-Rocketbox",
+    "license": "MIT",
+    "processing": "FBX to GLB; 81-bone rig kept; body 1024 px, head 512 px color + normal maps, alpha-tested hair; Rocketbox idle_breathe_01, walk_neutral_01, run_neutral_01 clips, root motion locked in place."
   }
 }

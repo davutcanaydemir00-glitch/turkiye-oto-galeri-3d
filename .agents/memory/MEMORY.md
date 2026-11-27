@@ -11,4 +11,4 @@
 - [Realistic asset sources](realistic-asset-sources.md) — vinish.dev cars + Microsoft Rocketbox (MIT) people; FBX→GLB recipe; restart API after new asset ids.
 - [Google Play packaging](play-store-packaging.md) — shipped as a TWA from the published URL; keep manifest icons, privacy page, assetlinks.
 - [Fleet distance LOD](fleet-distance-lod.md) — non-player cars swap to a 3-mesh far GLB at distance; new vinish bodies need a -far import.
-- [Dealership and services](dealership-services.md) — indoor 8 + front 4 + open-air 24 vitrin, then side car park; live fuel charges per chunk; wash charges only on completion.
+- [Dealership and services](dealership-services.md) — vitrin bays append-only; attendant-filled live fuel; walk-in station market; no kerb at gallery front.
