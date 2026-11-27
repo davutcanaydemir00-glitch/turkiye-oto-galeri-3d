@@ -9,6 +9,127 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Get the signed-in player's game profile
+ */
+export const GetGameProfileResponse = zod.object({
+  "profile": zod.union([zod.object({
+  "userId": zod.string(),
+  "username": zod.string(),
+  "characterId": zod.enum(['m08', 'm02', 'm05', 'm14', 'f04', 'f05', 'f14']),
+  "createdAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+/**
+ * @summary Choose a unique username and player character
+ */
+export const createGameProfileBodyUsernameMin = 3;
+export const createGameProfileBodyUsernameMax = 20;
+
+
+
+export const CreateGameProfileBody = zod.object({
+  "username": zod.string().min(createGameProfileBodyUsernameMin).max(createGameProfileBodyUsernameMax),
+  "characterId": zod.enum(['m08', 'm02', 'm05', 'm14', 'f04', 'f05', 'f14'])
+})
+
+export const CreateGameProfileResponse = zod.object({
+  "userId": zod.string(),
+  "username": zod.string(),
+  "characterId": zod.enum(['m08', 'm02', 'm05', 'm14', 'f04', 'f05', 'f14']),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Get the signed-in player's cloud save
+ */
+export const getGameSaveResponseSnapshotOneSaveMoneyMin = 0;
+
+
+
+
+export const GetGameSaveResponse = zod.object({
+  "snapshot": zod.union([zod.object({
+  "revision": zod.number().int(),
+  "save": zod.object({
+  "version": zod.number().int(),
+  "money": zod.number().int().min(getGameSaveResponseSnapshotOneSaveMoneyMin),
+  "day": zod.number().int().min(1),
+  "activeVehicleId": zod.string(),
+  "ownedCars": zod.array(zod.record(zod.string(), zod.unknown())),
+  "marketCars": zod.array(zod.record(zod.string(), zod.unknown()))
+}),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "imported": zod.boolean()
+})
+
+
+/**
+ * @summary Save a revision-checked game snapshot
+ */
+export const updateGameSaveBodyOperationIdMin = 8;
+export const updateGameSaveBodyOperationIdMax = 80;
+
+
+export const updateGameSaveBodySaveMoneyMin = 0;
+
+
+
+
+export const UpdateGameSaveBody = zod.object({
+  "operationId": zod.string().min(updateGameSaveBodyOperationIdMin).max(updateGameSaveBodyOperationIdMax),
+  "expectedRevision": zod.number().int().min(1),
+  "save": zod.object({
+  "version": zod.number().int(),
+  "money": zod.number().int().min(updateGameSaveBodySaveMoneyMin),
+  "day": zod.number().int().min(1),
+  "activeVehicleId": zod.string(),
+  "ownedCars": zod.array(zod.record(zod.string(), zod.unknown())),
+  "marketCars": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+})
+
+export const UpdateGameSaveResponse = zod.object({
+  "revision": zod.number().int(),
+  "balance": zod.number().int(),
+  "savedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Import the existing local save exactly once
+ */
+export const importGameSaveBodyOperationIdMin = 8;
+export const importGameSaveBodyOperationIdMax = 80;
+
+export const importGameSaveBodySaveMoneyMin = 0;
+
+
+
+
+export const ImportGameSaveBody = zod.object({
+  "operationId": zod.string().min(importGameSaveBodyOperationIdMin).max(importGameSaveBodyOperationIdMax),
+  "save": zod.object({
+  "version": zod.number().int(),
+  "money": zod.number().int().min(importGameSaveBodySaveMoneyMin),
+  "day": zod.number().int().min(1),
+  "activeVehicleId": zod.string(),
+  "ownedCars": zod.array(zod.record(zod.string(), zod.unknown())),
+  "marketCars": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+})
+
+export const ImportGameSaveResponse = zod.object({
+  "revision": zod.number().int(),
+  "balance": zod.number().int(),
+  "savedAt": zod.coerce.date()
+})
+
+
+/**
  * Serves only the licensed import manifest from project App Storage. No arbitrary paths, uploads, or upstream URLs.
  * @summary Download an approved project-owned city model or PBR texture
  */

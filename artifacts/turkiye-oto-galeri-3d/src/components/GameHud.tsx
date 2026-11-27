@@ -96,6 +96,7 @@ type Vehicle = {
 };
 
 type GameHudProps = {
+  accountControl?: ReactNode;
   screen: Screen;
   money: number;
   day: number;
@@ -250,6 +251,7 @@ function VehicleCard({
 }
 
 export default function GameHud({
+  accountControl,
   screen,
   money,
   day,
@@ -367,6 +369,7 @@ export default function GameHud({
             <div className="topbar-stat"><CalendarDays size={16} /><span>GÜN <strong>{day}</strong></span></div>
             <div className="topbar-stat topbar-cash"><Banknote size={17} /><span><strong>{moneyText(money)} ₺</strong></span></div>
           </div>
+          {accountControl && <div className="topbar-tools">{accountControl}</div>}
         </header>
 
         <main className={`screen-content screen-${screen}`} data-testid={`screen-${screen}`}>
@@ -387,7 +390,7 @@ export default function GameHud({
                   <button className="button button-outline" onClick={() => onNavigate('settings')} data-testid="button-menu-settings"><Settings size={16} /> Ayarlar</button>
                   <button className="button button-quiet" onClick={onExit} data-testid="button-exit-game"><LogOut size={15} /> Çıkış</button>
                 </div>
-                <div className="menu-local-note"><Save size={14} /> Kayıt bu cihazda tutulur; başka cihazlarla eşitlenmez.</div>
+                <div className="menu-local-note"><Save size={14} /> Kayıt bu cihazda da tutulur. Hesabını bağlayarak buluta aktar.</div>
               </div>
               <div className="menu-stat-grid">
                 <div><span>MEVCUT GÜN</span><strong>{String(day).padStart(2, '0')}</strong></div>

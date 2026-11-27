@@ -1,0 +1,284 @@
+.cloud-account {
+  position: relative;
+  flex: none;
+  z-index: 25;
+}
+
+.clerk-page {
+  display: flex;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 15% 15%, #55736338, transparent 35%),
+    linear-gradient(140deg, #e9eee6, #f7f8f1 55%, #e2e9df);
+}
+
+.cloud-account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 35px;
+  padding: 0 11px;
+  border: 1px solid #d2dad1;
+  border-radius: 3px;
+  background: #fbfcf7;
+  color: #405b50;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cloud-account-trigger:hover,
+.cloud-account-trigger[aria-expanded='true'] {
+  border-color: #728f7c;
+  background: #edf3ea;
+}
+
+.cloud-account-trigger-signed {
+  border-color: #c2d5c8;
+}
+
+.account-presence {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b6a16c;
+}
+
+.cloud-account-trigger-signed .account-presence {
+  background: #5f9a7d;
+  box-shadow: 0 0 0 3px #5f9a7d1b;
+}
+
+.cloud-account-panel {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  width: min(370px, calc(100vw - 26px));
+  max-height: min(690px, calc(100dvh - 86px));
+  overflow-y: auto;
+  padding: 19px;
+  border: 1px solid #cfd9cd;
+  background: #fbfcf7;
+  color: #344a42;
+  box-shadow: 0 18px 56px #172a2433;
+  text-align: left;
+}
+
+.cloud-account-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid #e0e5dd;
+}
+
+.cloud-account-heading h2 {
+  margin: 5px 0 0;
+  color: #263c36;
+  font: 700 25px/1 'Barlow Condensed', sans-serif;
+}
+
+.account-kicker {
+  color: #84958b;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+
+.account-close {
+  width: 27px;
+  height: 27px;
+  border: 1px solid #d8dfd7;
+  background: transparent;
+  color: #60766a;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cloud-account-panel p {
+  margin: 13px 0;
+  color: #66776c;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.account-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 15px;
+}
+
+.cloud-account-panel a,
+.cloud-account-panel button.account-primary,
+.cloud-account-panel button.account-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #31544a;
+  border-radius: 2px;
+  background: #31544a;
+  color: #f7f8ef;
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cloud-account-panel a:hover,
+.cloud-account-panel button.account-primary:hover {
+  background: #254239;
+}
+
+.cloud-account-panel a.account-secondary,
+.cloud-account-panel button.account-secondary {
+  border-color: #c4d0c4;
+  background: #f6f8f1;
+  color: #4e685b;
+}
+
+.cloud-account-panel a.account-secondary:hover,
+.cloud-account-panel button.account-secondary:hover {
+  background: #eaf0e8;
+}
+
+.cloud-account-panel button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.account-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 1px;
+}
+
+.account-profile-form p {
+  margin: 11px 0 4px;
+}
+
+.account-profile-form label {
+  margin-top: 4px;
+  color: #5f7469;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.account-profile-form input,
+.account-profile-form select {
+  width: 100%;
+  min-height: 39px;
+  border: 1px solid #cdd8cd;
+  border-radius: 2px;
+  background: #fff;
+  color: #304a40;
+  font: inherit;
+  font-size: 12px;
+  padding: 0 10px;
+}
+
+.account-profile-form input:focus,
+.account-profile-form select:focus {
+  outline: 2px solid #81a691;
+  outline-offset: 1px;
+}
+
+.account-profile-form .account-primary {
+  margin-top: 8px;
+}
+
+.account-character-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 15px 0 11px;
+  padding: 10px;
+  border: 1px solid #dce4db;
+  background: #f3f6ef;
+}
+
+.account-character-avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #b6c9b8;
+  border-radius: 50%;
+  background: #dce9db;
+  color: #436356;
+  font: 700 17px 'Barlow Condensed', sans-serif;
+}
+
+.account-character-card strong,
+.account-character-card small {
+  display: block;
+}
+
+.account-character-card strong {
+  color: #3e584d;
+  font-size: 11px;
+}
+
+.account-character-card small {
+  margin-top: 3px;
+  color: #87968c;
+  font-size: 9px;
+}
+
+.account-status {
+  padding: 10px;
+  border-left: 2px solid #93ad95;
+  background: #f0f4ec;
+}
+
+.account-small-note {
+  color: #8a978c !important;
+  font-size: 9px !important;
+}
+
+.account-error {
+  display: block;
+  margin: 3px 0 7px;
+  color: #9e4b3c !important;
+  font-size: 10px !important;
+  line-height: 1.5;
+}
+
+.account-signout {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 760px) {
+  .topbar-tools {
+    gap: 6px;
+  }
+
+  .cloud-account-trigger {
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 9px;
+  }
+
+  .cloud-account-panel {
+    position: fixed;
+    top: 64px;
+    right: 10px;
+    width: min(370px, calc(100vw - 20px));
+  }
+}

@@ -12,7 +12,105 @@ tags:
     description: Health operations
   - name: vehicleAssets
     description: Public licensed vehicle model files and source previews
+  - name: gameAccount
+    description: Authenticated player profile and cloud save
 paths:
+  /account/profile:
+    get:
+      operationId: getGameProfile
+      tags: [gameAccount]
+      summary: Get the signed-in player's game profile
+      responses:
+        "200":
+          description: Player profile, or null when the player has not completed setup
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameProfileResponse"
+        "401":
+          description: Sign-in is required
+    post:
+      operationId: createGameProfile
+      tags: [gameAccount]
+      summary: Choose a unique username and player character
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GameProfileInput"
+      responses:
+        "201":
+          description: Profile created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameProfile"
+        "400":
+          description: Invalid username or character
+        "409":
+          description: Username is already taken or profile already exists
+  /account/save:
+    get:
+      operationId: getGameSave
+      tags: [gameAccount]
+      summary: Get the signed-in player's cloud save
+      responses:
+        "200":
+          description: Latest cloud save and its revision
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSaveResponse"
+        "401":
+          description: Sign-in is required
+    put:
+      operationId: updateGameSave
+      tags: [gameAccount]
+      summary: Save a revision-checked game snapshot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GameSaveUpdateInput"
+      responses:
+        "200":
+          description: Cloud save updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSaveMutationResult"
+        "400":
+          description: Invalid snapshot or balance change
+        "409":
+          description: Revision conflict or invalid ownership change
+        "401":
+          description: Sign-in is required
+  /account/save/import:
+    post:
+      operationId: importGameSave
+      tags: [gameAccount]
+      summary: Import the existing local save exactly once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GameSaveClaimInput"
+      responses:
+        "201":
+          description: Local save imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSaveMutationResult"
+        "400":
+          description: Invalid snapshot
+        "409":
+          description: A save has already been imported or created
+        "401":
+          description: Sign-in is required
   /game-assets/{assetId}:
     get:
       operationId: getGameAsset
@@ -107,6 +205,79 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    GameProfile:
+      type: object
+      required: [userId, username, characterId, createdAt]
+      properties:
+        userId: { type: string }
+        username: { type: string }
+        characterId: { type: string, enum: [m08, m02, m05, m14, f04, f05, f14] }
+        createdAt: { type: string, format: date-time }
+    GameProfileResponse:
+      type: object
+      required: [profile]
+      properties:
+        profile:
+          oneOf:
+            - $ref: "#/components/schemas/GameProfile"
+            - type: "null"
+    GameProfileInput:
+      type: object
+      required: [username, characterId]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 20 }
+        characterId: { type: string, enum: [m08, m02, m05, m14, f04, f05, f14] }
+    GameSaveData:
+      type: object
+      additionalProperties: true
+      required: [version, money, day, activeVehicleId, ownedCars, marketCars]
+      properties:
+        version: { type: integer }
+        money: { type: integer, minimum: 0 }
+        day: { type: integer, minimum: 1 }
+        activeVehicleId: { type: string }
+        ownedCars:
+          type: array
+          items: { type: object, additionalProperties: true }
+        marketCars:
+          type: array
+          items: { type: object, additionalProperties: true }
+    GameSaveSnapshot:
+      type: object
+      required: [revision, save, updatedAt]
+      properties:
+        revision: { type: integer }
+        save: { $ref: "#/components/schemas/GameSaveData" }
+        updatedAt: { type: string, format: date-time }
+    GameSaveResponse:
+      type: object
+      required: [snapshot, imported]
+      properties:
+        snapshot:
+          oneOf:
+            - $ref: "#/components/schemas/GameSaveSnapshot"
+            - type: "null"
+        imported: { type: boolean }
+    GameSaveClaimInput:
+      type: object
+      required: [operationId, save]
+      properties:
+        operationId: { type: string, minLength: 8, maxLength: 80 }
+        save: { $ref: "#/components/schemas/GameSaveData" }
+    GameSaveUpdateInput:
+      type: object
+      required: [operationId, expectedRevision, save]
+      properties:
+        operationId: { type: string, minLength: 8, maxLength: 80 }
+        expectedRevision: { type: integer, minimum: 1 }
+        save: { $ref: "#/components/schemas/GameSaveData" }
+    GameSaveMutationResult:
+      type: object
+      required: [revision, balance, savedAt]
+      properties:
+        revision: { type: integer }
+        balance: { type: integer }
+        savedAt: { type: string, format: date-time }
     VehicleAssetError:
       type: object
       properties:

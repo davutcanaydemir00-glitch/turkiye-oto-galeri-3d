@@ -6,22 +6,33 @@
  * OpenAPI spec version: 0.1.0
  */
 import {
+  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
 
 import type {
+  GameProfile,
+  GameProfileInput,
+  GameProfileResponse,
+  GameSaveClaimInput,
+  GameSaveMutationResult,
+  GameSaveResponse,
+  GameSaveUpdateInput,
   HealthStatus,
   VehicleAssetError
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
-import type { ErrorType } from '../custom-fetch';
+import type { ErrorType , BodyType } from '../custom-fetch';
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -46,6 +57,424 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetGameProfileUrl = () => {
+
+
+
+
+  return `/api/account/profile`
+}
+
+/**
+ * @summary Get the signed-in player's game profile
+ */
+export const getGameProfile = async ( options?: Parameters<typeof customFetch>[1]): Promise<GameProfileResponse> => {
+
+  return customFetch<GameProfileResponse>(getGetGameProfileUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetGameProfileQueryKey = () => {
+    return [
+    `/api/account/profile`
+    ] as const;
+    }
+
+
+export const getGetGameProfileQueryOptions = <TData = Awaited<ReturnType<typeof getGameProfile>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getGameProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetGameProfileQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getGameProfile>>> = ({ signal }) => getGameProfile({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getGameProfile>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetGameProfileQueryResult = NonNullable<Awaited<ReturnType<typeof getGameProfile>>>
+export type GetGameProfileQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the signed-in player's game profile
+ */
+
+export function useGetGameProfile<TData = Awaited<ReturnType<typeof getGameProfile>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getGameProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetGameProfileQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateGameProfileUrl = () => {
+
+
+
+
+  return `/api/account/profile`
+}
+
+/**
+ * @summary Choose a unique username and player character
+ */
+export const createGameProfile = async (gameProfileInput: GameProfileInput, options?: Parameters<typeof customFetch>[1]): Promise<GameProfile> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GameProfile>(getCreateGameProfileUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(gameProfileInput)
+  }
+);}
+
+
+
+
+
+export const getCreateGameProfileMutationKey = () => ['createGameProfile'] as const;
+
+export const getCreateGameProfileMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGameProfile>>, TError,CreateGameProfileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createGameProfile>>, TError,CreateGameProfileMutationVariables, TContext> => {
+
+const mutationKey = getCreateGameProfileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createGameProfile>>, CreateGameProfileMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createGameProfile(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateGameProfileMutationResult = NonNullable<Awaited<ReturnType<typeof createGameProfile>>>
+    export type CreateGameProfileMutationBody = BodyType<GameProfileInput>
+    export type CreateGameProfileMutationError = ErrorType<void>
+    export type CreateGameProfileMutationVariables = {data: BodyType<GameProfileInput>}
+
+    /**
+ * @summary Choose a unique username and player character
+ */
+export const useCreateGameProfile = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createGameProfile>>, TError,CreateGameProfileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createGameProfile>>,
+        TError,
+        CreateGameProfileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateGameProfileMutationOptions(options));
+    }
+
+export const getGetGameSaveUrl = () => {
+
+
+
+
+  return `/api/account/save`
+}
+
+/**
+ * @summary Get the signed-in player's cloud save
+ */
+export const getGameSave = async ( options?: Parameters<typeof customFetch>[1]): Promise<GameSaveResponse> => {
+
+  return customFetch<GameSaveResponse>(getGetGameSaveUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetGameSaveQueryKey = () => {
+    return [
+    `/api/account/save`
+    ] as const;
+    }
+
+
+export const getGetGameSaveQueryOptions = <TData = Awaited<ReturnType<typeof getGameSave>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getGameSave>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetGameSaveQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getGameSave>>> = ({ signal }) => getGameSave({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getGameSave>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetGameSaveQueryResult = NonNullable<Awaited<ReturnType<typeof getGameSave>>>
+export type GetGameSaveQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the signed-in player's cloud save
+ */
+
+export function useGetGameSave<TData = Awaited<ReturnType<typeof getGameSave>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getGameSave>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetGameSaveQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateGameSaveUrl = () => {
+
+
+
+
+  return `/api/account/save`
+}
+
+/**
+ * @summary Save a revision-checked game snapshot
+ */
+export const updateGameSave = async (gameSaveUpdateInput: GameSaveUpdateInput, options?: Parameters<typeof customFetch>[1]): Promise<GameSaveMutationResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GameSaveMutationResult>(getUpdateGameSaveUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(gameSaveUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateGameSaveMutationKey = () => ['updateGameSave'] as const;
+
+export const getUpdateGameSaveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGameSave>>, TError,UpdateGameSaveMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateGameSave>>, TError,UpdateGameSaveMutationVariables, TContext> => {
+
+const mutationKey = getUpdateGameSaveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateGameSave>>, UpdateGameSaveMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateGameSave(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateGameSaveMutationResult = NonNullable<Awaited<ReturnType<typeof updateGameSave>>>
+    export type UpdateGameSaveMutationBody = BodyType<GameSaveUpdateInput>
+    export type UpdateGameSaveMutationError = ErrorType<void>
+    export type UpdateGameSaveMutationVariables = {data: BodyType<GameSaveUpdateInput>}
+
+    /**
+ * @summary Save a revision-checked game snapshot
+ */
+export const useUpdateGameSave = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateGameSave>>, TError,UpdateGameSaveMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateGameSave>>,
+        TError,
+        UpdateGameSaveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateGameSaveMutationOptions(options));
+    }
+
+export const getImportGameSaveUrl = () => {
+
+
+
+
+  return `/api/account/save/import`
+}
+
+/**
+ * @summary Import the existing local save exactly once
+ */
+export const importGameSave = async (gameSaveClaimInput: GameSaveClaimInput, options?: Parameters<typeof customFetch>[1]): Promise<GameSaveMutationResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GameSaveMutationResult>(getImportGameSaveUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(gameSaveClaimInput)
+  }
+);}
+
+
+
+
+
+export const getImportGameSaveMutationKey = () => ['importGameSave'] as const;
+
+export const getImportGameSaveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importGameSave>>, TError,ImportGameSaveMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importGameSave>>, TError,ImportGameSaveMutationVariables, TContext> => {
+
+const mutationKey = getImportGameSaveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importGameSave>>, ImportGameSaveMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importGameSave(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportGameSaveMutationResult = NonNullable<Awaited<ReturnType<typeof importGameSave>>>
+    export type ImportGameSaveMutationBody = BodyType<GameSaveClaimInput>
+    export type ImportGameSaveMutationError = ErrorType<void>
+    export type ImportGameSaveMutationVariables = {data: BodyType<GameSaveClaimInput>}
+
+    /**
+ * @summary Import the existing local save exactly once
+ */
+export const useImportGameSave = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importGameSave>>, TError,ImportGameSaveMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importGameSave>>,
+        TError,
+        ImportGameSaveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportGameSaveMutationOptions(options));
+    }
 
 export const getGetGameAssetUrl = (assetId: string,) => {
 

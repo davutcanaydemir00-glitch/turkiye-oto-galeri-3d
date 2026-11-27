@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ClerkProvider, SignIn, SignUp, useClerk } from '@clerk/react';
+import { publishableKeyFromHost } from '@clerk/react/internal';
+import { shadcn } from '@clerk/themes';
+import { trTR } from '@clerk/localizations';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import GameHud from '@/components/GameHud';
+import CloudAccountControl from '@/components/CloudAccountControl';
 import GameWorld from '@/game/GameWorld';
 import '@/game/game-app.css';
 import { purchaseMarketVehicle } from '@/game/journeyRules';
@@ -60,7 +67,7 @@ function storedSaveIsValid(): boolean {
   }
 }
 
-function App() {
+function GameApp() {
   const [save, setSave] = useState<GameSave>(loadSave);
   const [screen, setScreen] = useState<GameScreen>(() =>
     new URLSearchParams(window.location.search).get('screen') === 'drive'
@@ -675,6 +682,21 @@ function App() {
   return (
     <main className="game-app">
       <GameHud
+        accountControl={
+          <CloudAccountControl
+            save={save}
+            onApplyCloudSave={(remoteSave) => {
+              const validated = validateSave(remoteSave);
+              if (!validated) {
+                setNotice('Bulut kaydı doğrulanamadı; bu cihazdaki ilerleme korunuyor.');
+                return;
+              }
+              setSave(validated);
+              setHasExistingSave(true);
+              setNotice('Bulut kaydı bu cihaza yüklendi.');
+            }}
+          />
+        }
         screen={screen}
         money={save.money}
         day={save.day}
@@ -789,7 +811,7 @@ function App() {
       )}
       <span className="sr-only" data-testid="status-storage">
         {hasSave
-          ? 'Kayıt bu cihazda tutulur ve cihazlar arasında eşitlenmez.'
+        ? 'Kayıt bu cihazda da tutulur; hesabınla buluta aktarabilirsin.'
           : 'Bu tarayıcı yerel kayıt desteği sağlamıyor.'}
       </span>
       <span className="sr-only" data-testid="text-vehicle-value">
@@ -799,4 +821,121 @@ function App() {
   );
 }
 
-export default App;
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+const queryClient = new QueryClient();
+
+function stripBase(path: string) {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || '/'
+    : path;
+}
+
+const clerkAppearance = {
+  theme: shadcn,
+  cssLayerName: 'clerk',
+  options: {
+    logoPlacement: 'inside' as const,
+    logoLinkUrl: basePath || '/',
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+  },
+  variables: {
+    colorPrimary: '#31544a',
+    colorForeground: '#263c36',
+    colorMutedForeground: '#697a70',
+    colorDanger: '#a34435',
+    colorBackground: '#fbfcf7',
+    colorInput: '#ffffff',
+    colorInputForeground: '#263c36',
+    colorNeutral: '#263c36',
+    fontFamily: 'Barlow, sans-serif',
+    borderRadius: '3px',
+  },
+  elements: {
+    rootBox: 'w-full flex justify-center',
+    cardBox: 'bg-[#fbfcf7] rounded-sm w-[440px] max-w-full overflow-hidden',
+    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    headerTitle: 'text-[#263c36]',
+    headerSubtitle: 'text-[#697a70]',
+    socialButtonsBlockButtonText: 'text-[#263c36]',
+    formFieldLabel: 'text-[#40594d]',
+    footerActionLink: 'text-[#31544a]',
+    footerActionText: 'text-[#697a70]',
+    dividerText: 'text-[#697a70]',
+    formButtonPrimary: 'bg-[#31544a] text-white hover:bg-[#254239]',
+    formFieldInput: 'bg-white text-[#263c36]',
+  },
+};
+
+function SignInPage() {
+  return (
+    <div className="clerk-page">
+      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+    </div>
+  );
+}
+
+function SignUpPage() {
+  return (
+    <div className="clerk-page">
+      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+    </div>
+  );
+}
+
+function ClerkQueryClientCacheInvalidator() {
+  const { addListener } = useClerk();
+  const client = useQueryClient();
+  const previousUserId = useMemo(() => ({ value: undefined as string | null | undefined }), []);
+
+  useEffect(() => {
+    const unsubscribe = addListener(({ user }) => {
+      const userId = user?.id ?? null;
+      if (previousUserId.value !== undefined && previousUserId.value !== userId) {
+        client.clear();
+      }
+      previousUserId.value = userId;
+    });
+    return unsubscribe;
+  }, [addListener, client, previousUserId]);
+
+  return null;
+}
+
+function ClerkProviderWithRoutes() {
+  const [, setLocation] = useLocation();
+  return (
+    <ClerkProvider
+      publishableKey={clerkPubKey}
+      proxyUrl={clerkProxyUrl}
+      appearance={clerkAppearance}
+      localization={trTR}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
+    >
+      <QueryClientProvider client={queryClient}>
+        <ClerkQueryClientCacheInvalidator />
+        <Switch>
+          <Route path="/" component={GameApp} />
+          <Route path="/sign-in/*?" component={SignInPage} />
+          <Route path="/sign-up/*?" component={SignUpPage} />
+        </Switch>
+      </QueryClientProvider>
+    </ClerkProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <WouterRouter base={basePath}>
+      <ClerkProviderWithRoutes />
+    </WouterRouter>
+  );
+}

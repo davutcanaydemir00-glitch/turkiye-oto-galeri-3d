@@ -5,6 +5,105 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type GameProfileCharacterId = typeof GameProfileCharacterId[keyof typeof GameProfileCharacterId];
+
+
+export const GameProfileCharacterId = {
+  m08: 'm08',
+  m02: 'm02',
+  m05: 'm05',
+  m14: 'm14',
+  f04: 'f04',
+  f05: 'f05',
+  f14: 'f14',
+} as const;
+
+export interface GameProfile {
+  userId: string;
+  username: string;
+  characterId: GameProfileCharacterId;
+  createdAt: string;
+}
+
+export interface GameProfileResponse {
+  profile: GameProfile | null;
+}
+
+export type GameProfileInputCharacterId = typeof GameProfileInputCharacterId[keyof typeof GameProfileInputCharacterId];
+
+
+export const GameProfileInputCharacterId = {
+  m08: 'm08',
+  m02: 'm02',
+  m05: 'm05',
+  m14: 'm14',
+  f04: 'f04',
+  f05: 'f05',
+  f14: 'f14',
+} as const;
+
+export interface GameProfileInput {
+  /**
+     * @minLength 3
+     * @maxLength 20
+     */
+  username: string;
+  characterId: GameProfileInputCharacterId;
+}
+
+export type GameSaveDataOwnedCarsItem = { [key: string]: unknown };
+
+export type GameSaveDataMarketCarsItem = { [key: string]: unknown };
+
+export interface GameSaveData {
+  version: number;
+  /** @minimum 0 */
+  money: number;
+  /** @minimum 1 */
+  day: number;
+  activeVehicleId: string;
+  ownedCars: GameSaveDataOwnedCarsItem[];
+  marketCars: GameSaveDataMarketCarsItem[];
+  [key: string]: unknown;
+ }
+
+export interface GameSaveSnapshot {
+  revision: number;
+  save: GameSaveData;
+  updatedAt: string;
+}
+
+export interface GameSaveResponse {
+  snapshot: GameSaveSnapshot | null;
+  imported: boolean;
+}
+
+export interface GameSaveClaimInput {
+  /**
+     * @minLength 8
+     * @maxLength 80
+     */
+  operationId: string;
+  save: GameSaveData;
+}
+
+export interface GameSaveUpdateInput {
+  /**
+     * @minLength 8
+     * @maxLength 80
+     */
+  operationId: string;
+  /** @minimum 1 */
+  expectedRevision: number;
+  save: GameSaveData;
+}
+
+export interface GameSaveMutationResult {
+  revision: number;
+  balance: number;
+  savedAt: string;
+}
+
 export interface VehicleAssetError {
   code: string;
   message: string;
