@@ -160,50 +160,44 @@ try {
         'procedural building footprints stay clear of both axes of every 60 m road');
       }
     }
-    const facadeShells = scene.getObjectByName('istanbul-parcel-building-shells') as THREE.InstancedMesh | undefined;
+    const facadeShells = scene.getObjectByName('istanbul-parcel-building-shells') as THREE.Mesh | undefined;
     const parcelRoofs = scene.getObjectByName('istanbul-parcel-roofs') as THREE.InstancedMesh | undefined;
+    const tileRoofs = scene.getObjectByName('istanbul-parcel-tile-roofs') as THREE.Mesh | undefined;
     const shopAwnings = scene.getObjectByName('istanbul-parcel-shop-awnings') as THREE.InstancedMesh | undefined;
-    assert.ok(facadeShells && parcelRoofs && shopAwnings, 'instanced facade, roof and shop materials are present');
+    assert.ok(facadeShells && parcelRoofs && tileRoofs && shopAwnings, 'facade, roof, tiled roof and shop meshes are present');
     const facadeMaterial = facadeShells!.material as THREE.MeshStandardMaterial;
-    const windowFrames = scene.getObjectByName('istanbul-parcel-window-reveals') as THREE.InstancedMesh;
-    const windowGlazing = scene.getObjectByName('istanbul-parcel-window-glazing') as THREE.InstancedMesh;
-    assert.equal(windowFrames.count, windowGlazing.count);
-    const frameTransform = new THREE.Matrix4(), glassTransform = new THREE.Matrix4();
-    const frameCenter = new THREE.Vector3(), glassCenter = new THREE.Vector3(), outward = new THREE.Vector3();
-    for (let index = 0; index < windowFrames.count; index++) {
-      windowFrames.getMatrixAt(index, frameTransform);
-      windowGlazing.getMatrixAt(index, glassTransform);
-      frameCenter.setFromMatrixPosition(frameTransform);
-      glassCenter.setFromMatrixPosition(glassTransform).sub(frameCenter);
-      outward.set(0, 0, 1).transformDirection(frameTransform);
-      assert.ok(glassCenter.dot(outward) > .1,
-        'glazing clears its opaque reveal on all four rotated facade faces');
+    assert.ok(facadeShells!.geometry.getAttribute('color'), 'merged facades carry their plaster tint as vertex colors');
+    assert.equal(facadeMaterial.vertexColors, true);
+    assert.ok(facadeShells!.geometry.getAttribute('uv'), 'merged facades have meter-scaled UVs for photographic plaster');
+    const tint = facadeShells!.geometry.getAttribute('color');
+    assert.ok(tint.getX(0) > 0.5 && tint.getY(0) > 0.5 && tint.getZ(0) > 0.5,
+      'facade tint remains a warm plaster color rather than near-black');
+    // Facade bounds contain every planned footprint (no lost or rotated buildings).
+    facadeShells!.geometry.computeBoundingBox();
+    const shellBounds = facadeShells!.geometry.boundingBox!;
+    for (const parcel of parcelLayout) {
+      assert.ok(shellBounds.containsPoint(new THREE.Vector3(parcel.x, 1, parcel.z)));
     }
-    assert.equal(facadeShells!.geometry.getAttribute('color'), undefined, 'procedural shells rely on instance colors, not absent vertex colors');
-    assert.equal(facadeMaterial.vertexColors, false, 'a missing geometry color attribute cannot black out facade instance colors');
-    assert.ok(facadeShells!.instanceColor, 'building tint is carried by the instanceColor buffer');
-    const firstFacadeTint = new THREE.Color();
-    facadeShells!.getColorAt(0, firstFacadeTint);
-    assert.ok(firstFacadeTint.r > 0.3 && firstFacadeTint.g > 0.3 && firstFacadeTint.b > 0.3,
-      'facade instance tint remains a warm plaster color rather than near-black');
+    assert.equal(parcelRoofs!.count, parcelLayout.length, 'every parcel has a roof slab');
     for (const mesh of [parcelRoofs!, shopAwnings!]) {
       assert.equal(mesh.geometry.getAttribute('color'), undefined);
       assert.equal((mesh.material as THREE.MeshStandardMaterial).vertexColors, false,
         `${mesh.name} does not enable vertex colors without a geometry color attribute`);
       assert.ok(mesh.instanceColor);
     }
-    const windowFrameMesh = scene.getObjectByName('istanbul-parcel-window-reveals') as THREE.InstancedMesh;
-    assert.equal((windowFrameMesh.material as THREE.MeshStandardMaterial).color.getHexString(), 'b8aa91',
-      'window frames use muted limestone rather than glaring white');
-    const halfTurnIndex = parcelLayout.findIndex((parcel) => Math.abs(Math.sin(parcel.yaw)) < 0.1 && parcel.yaw > 2);
-    assert.ok(halfTurnIndex >= 0, 'the procedural district includes a 180-degree-facing facade');
-    const halfTurnMatrix = new THREE.Matrix4();
-    const halfTurnScale = new THREE.Vector3();
-    facadeShells!.getMatrixAt(halfTurnIndex, halfTurnMatrix);
-    halfTurnMatrix.decompose(new THREE.Vector3(), new THREE.Quaternion(), halfTurnScale);
-    assert.ok(Math.abs(halfTurnScale.x - parcelLayout[halfTurnIndex].width) < 0.001 &&
-      Math.abs(halfTurnScale.z - parcelLayout[halfTurnIndex].depth) < 0.001,
-    'a 180-degree yaw preserves the planned world footprint dimensions');
+    const windowFrames = scene.getObjectByName('istanbul-parcel-window-reveals') as THREE.InstancedMesh;
+    const windowGlazing = scene.getObjectByName('istanbul-parcel-window-glazing') as THREE.InstancedMesh;
+    const windowSashes = scene.getObjectByName('istanbul-parcel-window-sashes') as THREE.InstancedMesh;
+    assert.equal(windowFrames.count, windowGlazing.count);
+    assert.equal(windowSashes.count, windowGlazing.count);
+    assert.ok(windowGlazing.count > 8000, `dense windows across the district (${windowGlazing.count})`);
+    assert.equal((windowFrames.material as THREE.MeshStandardMaterial).color.getHexString(), 'b8aa91',
+      'window surrounds use muted limestone rather than glaring white');
+    // Surrounds project further than the glass, so every opening reads as recessed.
+    windowFrames.geometry.computeBoundingBox();
+    windowGlazing.geometry.computeBoundingBox();
+    assert.ok(windowFrames.geometry.boundingBox!.max.z > windowGlazing.geometry.boundingBox!.max.z + 0.15);
+    assert.ok((scene.getObjectByName('istanbul-parcel-balcony-rails') as THREE.InstancedMesh).count > 50);
     const marketGround = scene.children
       .filter((object): object is THREE.Mesh => object instanceof THREE.Mesh)
       .find((mesh) => mesh.geometry instanceof THREE.PlaneGeometry &&

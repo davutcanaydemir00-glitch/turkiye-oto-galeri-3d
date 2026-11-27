@@ -892,17 +892,27 @@ export default function GameWorld({
       attachSurfaceMaps(pavementMaterial, pavementColorMap, pavementNormalMap, pavementRoughnessMap, 1, 1);
       attachSurfaceMaps(concreteMaterial, concreteColorMap, concreteNormalMap, concreteRoughnessMap, 120, 120);
       attachSurfaceMaps(brickMaterial, brickColorMap, brickNormalMap, brickRoughnessMap, 1, 1);
-      const facadeShells = scene.getObjectByName('istanbul-parcel-building-shells') as THREE.InstancedMesh | undefined;
-      if (facadeShells?.material instanceof THREE.MeshStandardMaterial && concreteColorMap) {
-        // Reuse the downloaded photographic wall surface on the actual city,
-        // not only service fixtures. Independent UV transforms avoid stretching
-        // the ground's 120-repeat texture over every apartment facade.
-        facadeShells.material.map?.dispose();
-        attachSurfaceMaps(
-          facadeShells.material, concreteColorMap.clone(),
-          concreteNormalMap?.clone() ?? null, concreteRoughnessMap?.clone() ?? null,
-          4, 8,
-        );
+      if (activeRegion === 'city') {
+        // Photographic CC0 plaster and clay tiles on every procedural city building.
+        void Promise.all([
+          cityTexture(REALISM_ASSETS.facadePlasterColor, THREE.SRGBColorSpace),
+          cityTexture(REALISM_ASSETS.facadePlasterNormal, THREE.NoColorSpace),
+          cityTexture(REALISM_ASSETS.facadePlasterRoughness, THREE.NoColorSpace),
+          cityTexture(REALISM_ASSETS.roofTilesColor, THREE.SRGBColorSpace),
+          cityTexture(REALISM_ASSETS.roofTilesNormal, THREE.NoColorSpace),
+        ]).then(([plasterColor, plasterNormal, plasterRoughness, tileColor, tileNormal]) => {
+          if (!active || contextLost) {
+            [plasterColor, plasterNormal, plasterRoughness, tileColor, tileNormal].forEach((texture) => texture?.dispose());
+            return;
+          }
+          const facade = (scene.getObjectByName('istanbul-parcel-building-shells') as THREE.Mesh | undefined)?.material;
+          if (facade instanceof THREE.MeshStandardMaterial && plasterColor) facade.map?.dispose();
+          attachSurfaceMaps(facade instanceof THREE.MeshStandardMaterial ? facade : undefined,
+            plasterColor, plasterNormal, plasterRoughness, 1, 1);
+          const tiles = (scene.getObjectByName('istanbul-parcel-tile-roofs') as THREE.Mesh | undefined)?.material;
+          attachSurfaceMaps(tiles instanceof THREE.MeshStandardMaterial ? tiles : undefined, tileColor, tileNormal, null, 1, 1);
+          if (tiles instanceof THREE.MeshStandardMaterial) tiles.normalScale.set(0.9, 0.9);
+        });
       }
       if (regionData?.rockMaterial && rockColorMap) {
         rockColorMap.repeat.set(1, 1);

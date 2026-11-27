@@ -12,3 +12,4 @@
 - [Google Play packaging](play-store-packaging.md) — shipped as a TWA from the published URL; keep manifest icons, privacy page, assetlinks.
 - [Fleet distance LOD](fleet-distance-lod.md) — non-player cars swap to a 3-mesh far GLB at distance; new vinish bodies need a -far import.
 - [Dealership and services](dealership-services.md) — vitrin bays append-only; attendant-filled live fuel; walk-in station market; no kerb at gallery front.
+- [City buildings](city-buildings.md) — merged textured facades + instanced window/balcony/cumba detail; keep parcel plan and colliders stable.

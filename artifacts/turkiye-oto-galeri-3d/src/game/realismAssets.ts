@@ -24,6 +24,11 @@ export const REALISM_ASSETS = {
   brickColor: getOwnedGameAssetUrl('brick-color'),
   brickNormal: getOwnedGameAssetUrl('brick-normal'),
   brickRoughness: getOwnedGameAssetUrl('brick-roughness'),
+  facadePlasterColor: getOwnedGameAssetUrl('facade-plaster-color'),
+  facadePlasterNormal: getOwnedGameAssetUrl('facade-plaster-normal'),
+  facadePlasterRoughness: getOwnedGameAssetUrl('facade-plaster-roughness'),
+  roofTilesColor: getOwnedGameAssetUrl('roof-tiles-color'),
+  roofTilesNormal: getOwnedGameAssetUrl('roof-tiles-normal'),
   mountainRockColor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg',
   mountainRockNormal: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_nor_gl_1k.jpg',
 } as const;
@@ -99,6 +104,13 @@ export const ASSET_CREDITS = [
     license: 'CC0',
     url: 'https://polyhaven.com/license',
     changes: 'Gerçek zamanlı ışıklandırma ve yol yüzeyinde kullanım.',
+  },
+  {
+    title: 'Plaster001 · RoofingTiles012A · bina sıvası ve kiremit',
+    author: 'ambientCG',
+    license: 'CC0',
+    url: 'https://ambientcg.com/view?id=Plaster001',
+    changes: 'Şehir binalarının cephe sıvası ve kırma çatı kiremitleri; mobil için 1K/512 JPEG.',
   },
   {
     title: 'Potsdamer Platz · kentsel çevre yansıması',

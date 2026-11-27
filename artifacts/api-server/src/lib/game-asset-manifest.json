@@ -1125,5 +1125,65 @@
     "sourcePage": "https://github.com/microsoft/Microsoft-Rocketbox",
     "license": "MIT",
     "processing": "FBX to GLB; 81-bone rig kept; body 1024 px, head 512 px color + normal maps, alpha-tested hair; Rocketbox idle_breathe_01, walk_neutral_01, run_neutral_01 clips, root motion locked in place."
+  },
+  "facade-plaster-color": {
+    "id": "facade-plaster-color",
+    "title": "ambientCG Plaster001 Color 1K",
+    "objectKey": "android-street/assets/cf164f52a5fadbc0546a7b9154914beb92ff858c26c37889db224fe333b2f99a.jpg",
+    "sha256": "cf164f52a5fadbc0546a7b9154914beb92ff858c26c37889db224fe333b2f99a",
+    "byteSize": 116603,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://ambientcg.com/get?file=Plaster001_1K-JPG.zip",
+    "sourcePage": "https://ambientcg.com/view?id=Plaster001",
+    "license": "CC0-1.0",
+    "processing": "1K-JPG source; Color 1K JPEG for mobile."
+  },
+  "facade-plaster-normal": {
+    "id": "facade-plaster-normal",
+    "title": "ambientCG Plaster001 NormalGL 512",
+    "objectKey": "android-street/assets/f44b2dcca832a8c52d21eda37b7202f12012364a07acb064a755e04f9ec27325.jpg",
+    "sha256": "f44b2dcca832a8c52d21eda37b7202f12012364a07acb064a755e04f9ec27325",
+    "byteSize": 102868,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://ambientcg.com/get?file=Plaster001_1K-JPG.zip",
+    "sourcePage": "https://ambientcg.com/view?id=Plaster001",
+    "license": "CC0-1.0",
+    "processing": "1K-JPG source; NormalGL 512 JPEG for mobile."
+  },
+  "facade-plaster-roughness": {
+    "id": "facade-plaster-roughness",
+    "title": "ambientCG Plaster001 Roughness 512",
+    "objectKey": "android-street/assets/4fb2fbbc5a0eb6a5e414d654f4968a401903b48e003e8443d0d0fcc846a55e82.jpg",
+    "sha256": "4fb2fbbc5a0eb6a5e414d654f4968a401903b48e003e8443d0d0fcc846a55e82",
+    "byteSize": 21148,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://ambientcg.com/get?file=Plaster001_1K-JPG.zip",
+    "sourcePage": "https://ambientcg.com/view?id=Plaster001",
+    "license": "CC0-1.0",
+    "processing": "1K-JPG source; Roughness 512 JPEG for mobile."
+  },
+  "roof-tiles-color": {
+    "id": "roof-tiles-color",
+    "title": "ambientCG RoofingTiles012A Color 512",
+    "objectKey": "android-street/assets/5c1199d8a1baecf4d7afc61a15e49b3f7cd928276871b396e284e64a270e7807.jpg",
+    "sha256": "5c1199d8a1baecf4d7afc61a15e49b3f7cd928276871b396e284e64a270e7807",
+    "byteSize": 21535,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://ambientcg.com/get?file=RoofingTiles012A_1K-JPG.zip",
+    "sourcePage": "https://ambientcg.com/view?id=RoofingTiles012A",
+    "license": "CC0-1.0",
+    "processing": "1K-JPG source; Color 512 JPEG for mobile."
+  },
+  "roof-tiles-normal": {
+    "id": "roof-tiles-normal",
+    "title": "ambientCG RoofingTiles012A NormalGL 512",
+    "objectKey": "android-street/assets/4607359765ba88fd1a7b3bfc6f94de4ff4e4996e28b09029cbf62a4cab471fd3.jpg",
+    "sha256": "4607359765ba88fd1a7b3bfc6f94de4ff4e4996e28b09029cbf62a4cab471fd3",
+    "byteSize": 77818,
+    "contentType": "image/jpeg",
+    "sourceUrl": "https://ambientcg.com/get?file=RoofingTiles012A_1K-JPG.zip",
+    "sourcePage": "https://ambientcg.com/view?id=RoofingTiles012A",
+    "license": "CC0-1.0",
+    "processing": "1K-JPG source; NormalGL 512 JPEG for mobile."
   }
 }
