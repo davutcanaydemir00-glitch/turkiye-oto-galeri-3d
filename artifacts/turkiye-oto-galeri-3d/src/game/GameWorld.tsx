@@ -22,6 +22,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { DEFAULT_VISUAL_PROFILE } from './types';
 import type { Vehicle, VehicleVisualProfile } from './types';
+import type { MultiplayerBridge, MultiplayerPlayer } from './multiplayerTypes';
+import { MULTIPLAYER_RACE_CHECKPOINTS } from './multiplayerTypes';
+import {
+  createRemoteActor, disposeRemoteActor, loadRemoteHuman, loadRemoteVehicle,
+  updateRemoteActor, type RemoteActor,
+} from './multiplayerActors';
 import { ASSET_CREDITS, getOwnedGameAssetUrl, loadCachedAsset, REALISM_ASSETS } from './realismAssets';
 import { buildVehicle, createCity, createEnvironment, createPedestrian, createSky } from './sceneKit';
 import { disposeVehicleMaterials, isSharedVehicleGeometry } from './vehicleGeometry';
@@ -67,6 +73,7 @@ import {
 
 type GameWorldProps = {
   characterId?: string;
+  multiplayer: MultiplayerBridge;
   vehicle: Vehicle;
   marketCars: Vehicle[];
   ownedCars: Vehicle[];
@@ -141,6 +148,7 @@ const clamp = (value: number, min: number, max: number) =>
 
 export default function GameWorld({
   characterId = 'm08',
+  multiplayer,
   vehicle,
   marketCars,
   ownedCars,
@@ -640,6 +648,27 @@ export default function GameWorld({
       player.add(headlightSpot, headlightSpot.target);
     }
     const fleetInstances = new Set<THREE.Group>();
+    const remoteActors = new Map<string, RemoteActor>();
+    let lastMultiplayerSendAt = 0;
+    const raceCheckpointMarkers = activeRegion === 'city'
+      ? MULTIPLAYER_RACE_CHECKPOINTS.map((point, index) => {
+          const marker = new THREE.Group();
+          marker.visible = false;
+          marker.position.set(point.x, elevationAt(point.x, point.z) + 1.75, point.z);
+          marker.rotation.y = index === 1 || index === 3 ? Math.PI / 2 : 0;
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(3.25, .22, 10, 36),
+            new THREE.MeshStandardMaterial({
+              color: '#e7c36d', emissive: '#d09b35', emissiveIntensity: 1.25,
+              roughness: .3, metalness: .15,
+            }),
+          );
+          ring.castShadow = true;
+          marker.add(ring);
+          scene.add(marker);
+          return marker;
+        })
+      : [];
     const parkedColliderMap = new Map<THREE.Group, THREE.Box3>();
     const reportedFleetErrors = new Set<FleetAssetId>();
     let playerModelReady = false;
@@ -1573,6 +1602,49 @@ export default function GameWorld({
       });
       return walkerLoad;
     };
+    const syncRemotePlayers = (now: number, dt: number) => {
+      const checkpoint = multiplayer.connectedRef.current && multiplayer.roomModeRef.current === 'race'
+        ? multiplayer.checkpointRef.current : null;
+      raceCheckpointMarkers.forEach((marker, index) => {
+        marker.visible = checkpoint === index;
+        const ring = marker.children[0] as THREE.Mesh | undefined;
+        if (ring?.material instanceof THREE.MeshStandardMaterial) {
+          ring.material.emissiveIntensity = .95 + Math.sin(now * .004) * .18;
+        }
+      });
+      if (activeRegion !== 'city' || !multiplayer.connectedRef.current) {
+        remoteActors.forEach(disposeRemoteActor);
+        remoteActors.clear();
+        return;
+      }
+      const focus = crowdFocus();
+      const limit = quality === 'low' ? 2 : quality === 'medium' ? 4 : 7;
+      const peers = multiplayer.remotePlayersRef.current
+        .filter((peer) => peer.playerId !== multiplayer.selfPlayerIdRef.current)
+        .sort((a, b) => Math.hypot(a.motion.x - focus.x, a.motion.z - focus.z) -
+          Math.hypot(b.motion.x - focus.x, b.motion.z - focus.z))
+        .slice(0, limit);
+      const present = new Set(peers.map((peer) => peer.playerId));
+      for (const peer of peers) {
+        let actor = remoteActors.get(peer.playerId);
+        if (!actor) {
+          actor = createRemoteActor(peer, now);
+          remoteActors.set(peer.playerId, actor);
+          scene.add(actor.group);
+          void loadRemoteVehicle(actor, peer);
+          void loadRemoteHuman(actor, peer.characterId);
+        } else {
+          void loadRemoteVehicle(actor, peer);
+        }
+        updateRemoteActor(actor, peer, now, dt, focus);
+        actor.group.position.y = elevationAt(actor.group.position.x, actor.group.position.z);
+      }
+      for (const [playerId, actor] of remoteActors) {
+        if (present.has(playerId)) continue;
+        disposeRemoteActor(actor);
+        remoteActors.delete(playerId);
+      }
+    };
     if (activeRegion === 'city') void loadWalker().catch(() => undefined);
     const setWalkerAnimation = (moving: boolean, running: boolean) => {
       const next = !moving
@@ -2317,6 +2389,7 @@ export default function GameWorld({
       }
       activeBuyer?.update(dt, player.position.clone().add(new THREE.Vector3(-3.1, 0, .5)),
         crowdFocus(), now / 1000, !inspectionTarget && onFootRef.current, qualityConfig.marketCullRadius);
+      syncRemotePlayers(now, dt);
       marketActors.forEach((actor) => {
         if (!actor) return;
         const focus = crowdFocus();
@@ -2529,6 +2602,25 @@ export default function GameWorld({
           camera: currentCamera,
         };
         lastFootUiAt = now;
+      }
+
+      if (activeRegion === 'city' && now - lastMultiplayerSendAt >= 100) {
+        const onFootNow = onFootRef.current && !!walker;
+        const source = onFootNow ? walker! : player;
+        const movingOnFoot = onFootNow && (
+          Math.abs(walkStickRef.current.x) > .05 || Math.abs(walkStickRef.current.y) > .05 ||
+          keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || touch.size > 0
+        );
+        const wheels = player.userData.wheels as THREE.Object3D[] | undefined;
+        multiplayer.publish({
+          x: source.position.x, z: source.position.z, yaw: onFootNow ? walkerHeading : player.rotation.y,
+          speed: onFootNow ? 0 : Math.max(-86, Math.min(86, velocity)),
+          steer: Math.max(-1, Math.min(1, steering)),
+          wheel: wheels?.[0]?.rotation.x ?? 0,
+          onFoot: onFootNow, walking: movingOnFoot,
+          running: movingOnFoot && (walkStickRef.current.run || keys.has('shift')),
+        });
+        lastMultiplayerSendAt = now;
       }
 
       pedestrians.forEach((p, index) => {
@@ -2836,6 +2928,8 @@ export default function GameWorld({
       setOnFoot(false);
       setVehicleNearby(false);
       setNearbyMarketCar(null);
+      remoteActors.forEach(disposeRemoteActor);
+      remoteActors.clear();
       fleetInstances.forEach((instance) => disposeFleetVehicle(instance));
       fleetInstances.clear();
       vehicleContactShadows.dispose();

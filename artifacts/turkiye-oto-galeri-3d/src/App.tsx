@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import GameHud from '@/components/GameHud';
 import CloudAccountControl from '@/components/CloudAccountControl';
+import { useMultiplayerControl } from '@/components/MultiplayerControl';
 import { cacheOwnerKey, latestJournalSave, readJournal } from '@/game/cloudSaveJournal';
 import { getGetGameProfileQueryKey, useGetGameProfile } from '@workspace/api-client-react';
 import GameWorld from '@/game/GameWorld';
@@ -102,6 +103,11 @@ function GameApp() {
       save.ownedCars[0] ??
       makeNewGame().ownedCars[0],
     [save.ownedCars, save.activeVehicleId],
+  );
+  const multiplayer = useMultiplayerControl(
+    profileQuery.data?.profile ?? null,
+    vehicle,
+    worldPreferences.region === 'city',
   );
 
   useEffect(() => {
@@ -704,6 +710,7 @@ function GameApp() {
   return (
     <main className="game-app">
       <GameHud
+        multiplayerControl={multiplayer.control}
         accountControl={
           <CloudAccountControl
             save={save}
@@ -772,6 +779,7 @@ function GameApp() {
         onSave={saveNow}
       >
         <GameWorld
+          multiplayer={multiplayer.bridge}
           characterId={profileQuery.data?.profile?.characterId ?? 'm08'}
           vehicle={vehicle}
           marketCars={save.marketCars}

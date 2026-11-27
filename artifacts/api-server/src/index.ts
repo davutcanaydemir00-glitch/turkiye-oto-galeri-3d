@@ -1,5 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { attachMultiplayerWebSocket } from "./lib/multiplayer-websocket";
+import { createServer } from "node:http";
 
 const rawPort = process.env["PORT"];
 
@@ -15,11 +17,12 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, (err) => {
-  if (err) {
-    logger.error({ err }, "Error listening on port");
-    process.exit(1);
-  }
-
+const server = createServer(app);
+attachMultiplayerWebSocket(server);
+server.on("error", (err) => {
+  logger.error({ err }, "Error listening on port");
+  process.exit(1);
+});
+server.listen(port, () => {
   logger.info({ port }, "Server listening");
 });

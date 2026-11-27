@@ -97,6 +97,7 @@ type Vehicle = {
 
 type GameHudProps = {
   accountControl?: ReactNode;
+  multiplayerControl?: ReactNode;
   screen: Screen;
   money: number;
   day: number;
@@ -252,6 +253,7 @@ function VehicleCard({
 
 export default function GameHud({
   accountControl,
+  multiplayerControl,
   screen,
   money,
   day,
@@ -369,7 +371,7 @@ export default function GameHud({
             <div className="topbar-stat"><CalendarDays size={16} /><span>GÜN <strong>{day}</strong></span></div>
             <div className="topbar-stat topbar-cash"><Banknote size={17} /><span><strong>{moneyText(money)} ₺</strong></span></div>
           </div>
-          {accountControl && <div className="topbar-tools">{accountControl}</div>}
+          {(multiplayerControl || accountControl) && <div className="topbar-tools">{multiplayerControl}{accountControl}</div>}
         </header>
 
         <main className={`screen-content screen-${screen}`} data-testid={`screen-${screen}`}>
