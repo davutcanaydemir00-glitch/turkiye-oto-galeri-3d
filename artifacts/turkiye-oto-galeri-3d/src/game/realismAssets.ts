@@ -108,6 +108,13 @@ export const ASSET_CREDITS = [
     changes: 'Arabaların ve camların PBR çevre yansıması; gökyüzü ve İstanbul geometrisi yerine kullanılmaz.',
   },
   {
+    title: 'Microsoft Rocketbox · gerçekçi insan karakterleri (oyuncu, yayalar, pazar)',
+    author: 'Microsoft Rocketbox Avatar Library',
+    license: 'MIT · https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md',
+    url: 'https://github.com/microsoft/Microsoft-Rocketbox',
+    changes: 'Male_Adult_02/05/08/14 ve Female_Adult_04/05/14 FBX → GLB. Gövde 1K, kafa 512 px dokular; uzak mesafe için 256 px kopya. Rocketbox bekleme/yürüme/koşma animasyonları yerinde oynatılacak şekilde sabitlendi.',
+  },
+  {
     title: 'Sam · rigged animated human driver',
     author: 'Innerscene · MakeHuman',
     license: 'CC0',

@@ -8,7 +8,7 @@
 - [Large canvas rendering](large-canvas-render-budget.md) — Android targets can appear in 7K canvas iframes; cap total render pixels, not only DPR.
 - [Large binary reads](large-binary-reads.md) — Chromium Blob conversion can fail after a valid download; isolate conversion before blaming or simplifying the source model.
 - [World visibility](world-visibility.md) — share one road grid; streaming changes detail, not city presence; protect destinations and align map pins.
-- [Realistic asset sources](realistic-asset-sources.md) — vinish.dev cars + Innerscene CC0 people passed the realism bar; restart API after importing new asset ids.
+- [Realistic asset sources](realistic-asset-sources.md) — vinish.dev cars + Microsoft Rocketbox (MIT) people; FBX→GLB recipe; restart API after new asset ids.
 - [Google Play packaging](play-store-packaging.md) — shipped as a TWA from the published URL; keep manifest icons, privacy page, assetlinks.
 - [Fleet distance LOD](fleet-distance-lod.md) — non-player cars swap to a 3-mesh far GLB at distance; new vinish bodies need a -far import.
 - [Dealership and services](dealership-services.md) — indoor 8 + front 4 + open-air 24 vitrin, then side car park; live fuel charges per chunk; wash charges only on completion.

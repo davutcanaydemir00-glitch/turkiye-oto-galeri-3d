@@ -1365,7 +1365,7 @@ export default function GameWorld({
       const modelScale = height / Math.max(originalSize.y, 0.001);
       visualRoot.scale.setScalar(modelScale);
       visualRoot.position.y = -originalBounds.min.y * modelScale;
-      // Innerscene people face +Z; the movement actor advances along local -Z.
+      // Rocketbox people face +Z; the movement actor advances along local -Z.
       visualRoot.rotation.y = WALKER_MODEL_FORWARD_OFFSET;
       visualRoot.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
@@ -1395,18 +1395,25 @@ export default function GameWorld({
       });
       return visualRoot;
     };
-    // Additional CC0 MakeHuman-based people (same 56-bone rig and clip names as Sam)
-    // so the street and market crowd is not one person in recoloured clothes.
+    // Microsoft Rocketbox (MIT) photo-textured people. All share one 81-bone rig
+    // and the clip names idle/walk/run, so crowd clones can mix them freely.
+    // Names are "rb-<identity>-..." so near and far copies of one person match.
     const CROWD_TEMPLATES: Array<[string, string, number]> = [
-      ['crowd-maya', 'cc0-maya-skinned-visual', 1.68],
-      ['crowd-jordan', 'cc0-jordan-skinned-visual', 1.8],
-      ['crowd-harper', 'cc0-harper-skinned-visual', 1.66],
+      ['person-rb-f04', 'rb-f04-skinned-visual', 1.68],
+      ['person-rb-m02', 'rb-m02-skinned-visual', 1.79],
+      ['person-rb-f05', 'rb-f05-skinned-visual', 1.65],
+      ['person-rb-m05', 'rb-m05-skinned-visual', 1.76],
+      ['person-rb-f14', 'rb-f14-skinned-visual', 1.70],
+      ['person-rb-m14', 'rb-m14-skinned-visual', 1.81],
     ];
     const FAR_CROWD_TEMPLATES: Array<[string, string, number]> = [
-      ['crowd-maya-far', 'cc0-maya-far-visual', 1.68],
-      ['crowd-jordan-far', 'cc0-jordan-far-visual', 1.8],
-      ['crowd-harper-far', 'cc0-harper-far-visual', 1.66],
-      ['crowd-sam-far', 'cc0-sam-far-visual', 1.78],
+      ['person-rb-f04-far', 'rb-f04-far-visual', 1.68],
+      ['person-rb-m02-far', 'rb-m02-far-visual', 1.79],
+      ['person-rb-f05-far', 'rb-f05-far-visual', 1.65],
+      ['person-rb-m05-far', 'rb-m05-far-visual', 1.76],
+      ['person-rb-f14-far', 'rb-f14-far-visual', 1.70],
+      ['person-rb-m14-far', 'rb-m14-far-visual', 1.81],
+      ['person-rb-m08-far', 'rb-m08-far-visual', 1.78],
     ];
     const loadCrowdTemplates = async (list = CROWD_TEMPLATES) => {
       const results = await Promise.allSettled(list.map(async ([id, name, height]) => {
@@ -1435,7 +1442,7 @@ export default function GameWorld({
       if (walkerLoad) return walkerLoad;
       setCharacterStatus('loading');
       walkerLoad = (async () => {
-        const asset = await loadCachedAsset(getOwnedGameAssetUrl('driver-character'), assetAbort.signal);
+        const asset = await loadCachedAsset(getOwnedGameAssetUrl('person-rb-m08'), assetAbort.signal);
         try {
           const gltf = await new GLTFLoader().loadAsync(asset.url);
           if (!active || contextLost) {
@@ -1452,12 +1459,12 @@ export default function GameWorld({
             });
             return;
           }
-          const visualRoot = normalizeHumanTemplate(gltf, 'cc0-sam-skinned-visual', 1.78);
+          const visualRoot = normalizeHumanTemplate(gltf, 'rb-m08-skinned-visual', 1.78);
           // Start the extra realistic people now; the crowd pool waits for them.
           const crowdTemplatesLoad = loadCrowdTemplates();
           const farTemplatesLoad = loadCrowdTemplates(FAR_CROWD_TEMPLATES);
           walker = new THREE.Group();
-          walker.name = 'cc0-sam-walkable-driver';
+          walker.name = 'rb-m08-walkable-driver';
           walker.add(visualRoot);
           walker.visible = false;
           scene.add(walker);
