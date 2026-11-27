@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useAuth, useClerk } from '@clerk/react';
 import { z } from 'zod';
@@ -7,9 +7,13 @@ import { useForm } from 'react-hook-form';
 import {
   getGetGameProfileQueryKey,
   getGetGameSaveQueryKey,
+  getGetPlayerMarketQueryKey,
+  getGetPlayerTradeHistoryQueryKey,
   useCreateGameProfile,
   useGetGameProfile,
   useGetGameSave,
+  useGetPlayerMarket,
+  useGetPlayerTradeHistory,
   useImportGameSave,
   updateGameSave,
   type GameSaveData,
@@ -38,6 +42,11 @@ const profileSchema = z.object({
 });
 type ProfileValues = z.infer<typeof profileSchema>;
 
+export type CloudAccountControlHandle = {
+  prepareForMarket: () => Promise<number | null>;
+  adoptMarketSave: (save: GameSave, revision: number) => boolean;
+};
+
 const newOperationId = () => globalThis.crypto?.randomUUID?.() ??
   `save-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 
@@ -52,17 +61,21 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'İşlem tamamlanamadı.';
 }
 
-export default function CloudAccountControl({
-  save,
-  onApplyCloudSave,
-  localOnly,
-  onResumeCloud,
-}: {
+type Props = {
   save: GameSave;
   onApplyCloudSave: (save: GameSave) => boolean;
   localOnly: boolean;
   onResumeCloud: () => void;
-}) {
+  onPlayerListingIds?: (ids: string[]) => void;
+};
+
+const CloudAccountControl = forwardRef<CloudAccountControlHandle, Props>(function CloudAccountControl({
+  save,
+  onApplyCloudSave,
+  localOnly,
+  onResumeCloud,
+  onPlayerListingIds,
+}, ref) {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const { signOut } = useClerk();
   const queryClient = useQueryClient();
@@ -77,13 +90,32 @@ export default function CloudAccountControl({
   const inFlightRef = useRef(false);
   const sendingIdRef = useRef<string | undefined>(undefined);
   const [queueTick, setQueueTick] = useState(0);
+  const lastPlayerListingIdsRef = useRef('');
 
   const profileQuery = useGetGameProfile({
     query: { enabled: Boolean(isLoaded && isSignedIn), queryKey: getGetGameProfileQueryKey() },
   });
   const profile = profileQuery.data?.profile ?? null;
   const cloudQuery = useGetGameSave({
-    query: { enabled: Boolean(isLoaded && isSignedIn && profile), queryKey: getGetGameSaveQueryKey() },
+    query: {
+      enabled: Boolean(isLoaded && isSignedIn && profile),
+      queryKey: getGetGameSaveQueryKey(),
+      refetchInterval: isSignedIn && profile ? 8000 : false,
+    },
+  });
+  const marketQuery = useGetPlayerMarket({
+    query: {
+      enabled: Boolean(isLoaded && isSignedIn),
+      queryKey: getGetPlayerMarketQueryKey(),
+      refetchInterval: isSignedIn ? 8000 : false,
+    },
+  });
+  const tradeHistoryQuery = useGetPlayerTradeHistory({
+    query: {
+      enabled: Boolean(isLoaded && isSignedIn),
+      queryKey: getGetPlayerTradeHistoryQueryKey(),
+      refetchInterval: isSignedIn ? 8000 : false,
+    },
   });
   const createProfile = useCreateGameProfile();
   const importSave = useImportGameSave();
@@ -91,6 +123,71 @@ export default function CloudAccountControl({
     resolver: zodResolver(profileSchema),
     defaultValues: { username: '', characterId: 'm08' },
   });
+
+  const adoptMarketSave = useCallback((remoteSave: GameSave, revision: number) => {
+    const journal = journalRef.current;
+    if (!userId || !journal || syncMode !== 'linked' || blocked || localOnly) return false;
+    if (revision <= journal.revision) return true;
+    if (journal.entries.length || inFlightRef.current) return false;
+    if (!onApplyCloudSave(remoteSave)) return false;
+    const updated = { revision, base: remoteSave, entries: [] };
+    try {
+      storeJournal(userId, updated);
+    } catch {
+      setBlocked(true);
+      setSyncError('Pazar işlemi buluta yansıdı ancak cihaz eşitleme kuyruğu güncellenemedi.');
+      return false;
+    }
+    journalRef.current = updated;
+    setOnlineRevision(revision);
+    setSyncError('');
+    setSyncStatus('Pazar işlemi diğer cihazlarla eşitlendi');
+    void queryClient.invalidateQueries({ queryKey: getGetGameSaveQueryKey() });
+    return true;
+  }, [userId, syncMode, blocked, localOnly, onApplyCloudSave, queryClient]);
+
+  const prepareForMarket = useCallback(async () => {
+    const deadline = Date.now() + 6000;
+    while (Date.now() < deadline) {
+      if (!userId || !profile || syncMode !== 'linked' || blocked || localOnly || !navigator.onLine) return null;
+      const journal = journalRef.current;
+      if (journal && !journal.entries.length && !inFlightRef.current) return journal.revision;
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+    }
+    return null;
+  }, [userId, profile, syncMode, blocked, localOnly]);
+
+  useImperativeHandle(ref, () => ({ prepareForMarket, adoptMarketSave }), [prepareForMarket, adoptMarketSave]);
+
+  useEffect(() => {
+    if (!onPlayerListingIds) return;
+    if (!isLoaded || !isSignedIn) {
+      if (lastPlayerListingIdsRef.current !== '') {
+        lastPlayerListingIdsRef.current = '';
+        onPlayerListingIds([]);
+      }
+      return;
+    }
+    if (!marketQuery.data) return;
+    const ids = marketQuery.data.listings.filter((listing) => listing.isOwn)
+      .map((listing) => listing.vehicleId).sort();
+    const key = ids.join('|');
+    if (key !== lastPlayerListingIdsRef.current) {
+      lastPlayerListingIdsRef.current = key;
+      onPlayerListingIds(ids);
+    }
+  }, [isLoaded, isSignedIn, marketQuery.data, onPlayerListingIds]);
+
+  useEffect(() => {
+    const journal = journalRef.current;
+    const snapshot = cloudQuery.data?.snapshot;
+    if (!journal || !snapshot || journal.entries.length || inFlightRef.current) return;
+    const unseenTrade = (tradeHistoryQuery.data?.trades ?? []).find((trade) => {
+      const tradeRevision = trade.side === 'sell' ? trade.sellerRevision : trade.buyerRevision;
+      return tradeRevision > journal.revision && snapshot.revision >= tradeRevision;
+    });
+    if (unseenTrade) adoptMarketSave(snapshot.save as unknown as GameSave, snapshot.revision);
+  }, [cloudQuery.data, tradeHistoryQuery.data, adoptMarketSave, queueTick, onlineRevision]);
 
   useEffect(() => {
     if (localOnly) {
@@ -398,4 +495,6 @@ export default function CloudAccountControl({
       )}
     </div>
   );
-}
+});
+
+export default CloudAccountControl;

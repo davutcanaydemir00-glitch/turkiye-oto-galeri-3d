@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClerkProvider, SignIn, SignUp, useAuth } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
@@ -6,7 +6,7 @@ import { trTR } from '@clerk/localizations';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import GameHud from '@/components/GameHud';
-import CloudAccountControl from '@/components/CloudAccountControl';
+import CloudAccountControl, { type CloudAccountControlHandle } from '@/components/CloudAccountControl';
 import { useMultiplayerControl } from '@/components/MultiplayerControl';
 import { cacheOwnerKey, latestJournalSave, readJournal } from '@/game/cloudSaveJournal';
 import { getGetGameProfileQueryKey, useGetGameProfile } from '@workspace/api-client-react';
@@ -79,10 +79,22 @@ function storedSaveIsValid(): boolean {
   }
 }
 
+function readPlayerListingIds(userId?: string | null): string[] {
+  if (!userId) return [];
+  try {
+    const value = JSON.parse(localStorage.getItem(`drivex-player-listing-locks:${userId}`) ?? '[]');
+    return Array.isArray(value) && value.every((id) => typeof id === 'string') ? value : [];
+  } catch {
+    return [];
+  }
+}
+
 function GameApp() {
   const { isLoaded, userId, isSignedIn } = useAuth();
   const profileQuery = useGetGameProfile({ query: { queryKey: getGetGameProfileQueryKey(), enabled: Boolean(isLoaded && isSignedIn) } });
   const [save, setSave] = useState<GameSave>(() => loadSave(userId));
+  const cloudAccountRef = useRef<CloudAccountControlHandle>(null);
+  const [playerListedVehicleIds, setPlayerListedVehicleIds] = useState<string[]>(() => readPlayerListingIds(userId));
   const [localOnly, setLocalOnly] = useState(() =>
     Boolean(userId && localStorage.getItem(`drivex-local-only:${userId}`) === '1'));
   const [screen, setScreen] = useState<GameScreen>(() =>
@@ -97,6 +109,16 @@ function GameApp() {
   const [hasExistingSave, setHasExistingSave] = useState(storedSaveIsValid);
   const [paused, setPaused] = useState(false);
   const [worldPreferences, setWorldPreferences] = useState<WorldPreferences>(readWorldPreferences);
+  const updatePlayerListingIds = useCallback((ids: string[]) => {
+    setPlayerListedVehicleIds(ids);
+    if (userId) {
+      try {
+        localStorage.setItem(`drivex-player-listing-locks:${userId}`, JSON.stringify(ids));
+      } catch {
+        setNotice('İlan kilidi cihazda saklanamadı; çevrimdışı araç seçimi korunamayabilir.');
+      }
+    }
+  }, [userId]);
   const vehicle = useMemo(
     () =>
       save.ownedCars.find((car) => car.id === save.activeVehicleId) ??
@@ -109,6 +131,10 @@ function GameApp() {
     vehicle,
     worldPreferences.region === 'city',
   );
+
+  useEffect(() => {
+    setPlayerListedVehicleIds(readPlayerListingIds(userId));
+  }, [userId]);
 
   useEffect(() => {
     const fundedSave = applyTestFunds(save);
@@ -193,6 +219,10 @@ function GameApp() {
   const selectVehicle = (id: string) => {
     setSave((current) => {
       if (!current.ownedCars.some((car) => car.id === id)) return current;
+      if (playerListedVehicleIds.includes(id)) {
+        setNotice('Bu araç oyuncu pazarında ilanda olduğu için kullanılamaz.');
+        return current;
+      }
       setNotice(`${current.ownedCars.find((car) => car.id === id)?.name} araca geçildi.`);
       return { ...current, activeVehicleId: id };
     });
@@ -204,6 +234,10 @@ function GameApp() {
       const car = current.ownedCars.find((item) => item.id === id);
       if (!car) {
         setNotice('Bu araç artık garajında değil.');
+        return current;
+      }
+      if (playerListedVehicleIds.includes(id)) {
+        setNotice('Oyuncu pazarındaki aracı galerinin satış ilanına ekleyemezsin.');
         return current;
       }
       if (current.listings[id] !== undefined) {
@@ -237,6 +271,10 @@ function GameApp() {
   };
 
   const paintCar = (id: string, color: string) => {
+    if (playerListedVehicleIds.includes(id)) {
+      setNotice('İlandaki araç için önce oyuncu pazarı ilanını geri çek.');
+      return;
+    }
     if (!/^#[\da-f]{6}$/i.test(color)) {
       setNotice('Geçerli bir boya rengi seç.');
       return;
@@ -268,6 +306,10 @@ function GameApp() {
     const car = save.ownedCars.find((item) => item.id === id);
     if (!car) {
       setNotice('Yükseltme için garajından bir araç seç.');
+      return;
+    }
+    if (playerListedVehicleIds.includes(id)) {
+      setNotice('İlandaki araç için önce oyuncu pazarı ilanını geri çek.');
       return;
     }
     const propertyByKind = {
@@ -313,6 +355,10 @@ function GameApp() {
     key: 'wheelStyle' | 'spoiler' | 'bodyKit',
     value: 'alloy' | 'sport' | 'offroad' | 'none' | 'touring' | 'track' | 'street',
   ) => {
+    if (playerListedVehicleIds.includes(id)) {
+      setNotice('İlandaki araç için önce oyuncu pazarı ilanını geri çek.');
+      return;
+    }
     const cost = key === 'wheelStyle'
       ? value === 'sport' ? 18_000 : value === 'offroad' ? 24_000 : 0
       : key === 'spoiler'
@@ -322,6 +368,10 @@ function GameApp() {
     setSave((current) => {
       const car = current.ownedCars.find((item) => item.id === id);
       if (!car) return current;
+      if (playerListedVehicleIds.includes(id)) {
+        setNotice('İlandaki araç için önce oyuncu pazarı ilanını geri çek.');
+        return current;
+      }
       if (car.cosmetics?.[key] === value) {
         setNotice('Bu donanım araçta zaten takılı.');
         return current;
@@ -375,6 +425,10 @@ function GameApp() {
     setSave((current) => {
       const car = current.ownedCars.find((item) => item.id === id);
       if (!car) return current;
+      if (playerListedVehicleIds.includes(id)) {
+        setNotice('İlandaki araç için önce oyuncu pazarı ilanını geri çek.');
+        return current;
+      }
       const health = car.partHealth?.[part] ?? 100;
       if (health >= 100) {
         setNotice(`${specification.name} sağlam; onarım gerekmiyor.`);
@@ -713,8 +767,10 @@ function GameApp() {
         multiplayerControl={multiplayer.control}
         accountControl={
           <CloudAccountControl
+            ref={cloudAccountRef}
             save={save}
             localOnly={localOnly}
+            onPlayerListingIds={updatePlayerListingIds}
             onResumeCloud={() => {
               if (userId) localStorage.removeItem(`drivex-local-only:${userId}`);
               setLocalOnly(false);
@@ -727,7 +783,7 @@ function GameApp() {
               }
               setSave(validated);
               setHasExistingSave(true);
-              setNotice('Bulut kaydı bu cihaza yüklendi.');
+              setNotice('Bulut kaydı güncellendi.');
               return true;
             }}
           />
@@ -742,6 +798,7 @@ function GameApp() {
         vehicleName={vehicle.name}
         activeVehicleId={vehicle.id}
         ownedCars={save.ownedCars}
+        playerListedVehicleIds={playerListedVehicleIds}
         marketCars={save.marketCars}
         onNavigate={navigate}
         onBuy={buyCar}
@@ -784,6 +841,8 @@ function GameApp() {
           vehicle={vehicle}
           marketCars={save.marketCars}
           ownedCars={save.ownedCars}
+          playerListedVehicleIds={playerListedVehicleIds}
+          onPlayerListingIds={updatePlayerListingIds}
           listings={save.listings}
           worldParking={save.worldParking ?? {}}
           onPark={(id, pose) => setSave((current) => current.ownedCars.some((car) => car.id === id)
@@ -799,6 +858,14 @@ function GameApp() {
           })}
           onNegotiate={negotiateCar}
           onBuy={buyCar}
+          onPreparePlayerMarket={() => cloudAccountRef.current?.prepareForMarket() ?? Promise.resolve(null)}
+          onApplyPlayerMarketSave={(remoteSave, revision) => {
+            const validated = validateSave(remoteSave);
+            if (!validated || !cloudAccountRef.current?.adoptMarketSave(validated, revision)) return false;
+            setSave(validated);
+            setNotice('Oyuncu pazarı işlemi bulut kaydına eşitlendi.');
+            return true;
+          }}
           onOpenMarket={() => navigate('market')}
           active={screen === 'drive' && !paused}
           day={save.day}

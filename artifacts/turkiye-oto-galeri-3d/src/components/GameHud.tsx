@@ -108,6 +108,7 @@ type GameHudProps = {
   vehicleName: string;
   activeVehicleId: string;
   ownedCars: Vehicle[];
+  playerListedVehicleIds: string[];
   marketCars: Vehicle[];
   listings: Record<string, number>;
   history: SaleRecord[];
@@ -264,6 +265,7 @@ export default function GameHud({
   vehicleName,
   activeVehicleId,
   ownedCars,
+  playerListedVehicleIds,
   marketCars,
   listings,
   history,
@@ -509,16 +511,18 @@ export default function GameHud({
                     <button
                       className={`vehicle-drive-select ${activeVehicleId === car.id ? 'vehicle-drive-selected' : ''}`}
                       onClick={() => onSelectVehicle(car.id)}
-                      disabled={activeVehicleId === car.id}
+                      disabled={activeVehicleId === car.id || playerListedVehicleIds.includes(car.id)}
                       data-testid={`button-drive-vehicle-${car.id}`}
                     >
                       <CarFront size={14} />
-                      {activeVehicleId === car.id ? 'Şu an kullanıyorsun' : 'Bu araca geç'}
+                      {playerListedVehicleIds.includes(car.id)
+                        ? 'Oyuncu pazarında ilanda'
+                        : activeVehicleId === car.id ? 'Şu an kullanıyorsun' : 'Bu araca geç'}
                     </button>
                     <label className="price-input-label">İlan fiyatı <span>₺</span><input
                       type="number"
                       min="1"
-                      disabled={listings[car.id] !== undefined}
+                      disabled={listings[car.id] !== undefined || playerListedVehicleIds.includes(car.id)}
                       value={sellPrices[car.id] ?? String(getVehicleValue(car))}
                       onChange={(event) => setSellPrices((current) => ({ ...current, [car.id]: event.target.value }))}
                       data-testid={`input-sell-price-${car.id}`}
@@ -529,7 +533,11 @@ export default function GameHud({
                       <span><small>Modifiye masrafı</small><b>{moneyText(car.modValue ?? 0)} ₺</b></span>
                       <span className="trade-profit"><small>Beklenen net kâr · %4 komisyon sonrası</small><b>{formatLira(Number(sellPrices[car.id] ?? getVehicleValue(car)) * 0.96 - car.price - (car.repairCost ?? 0) - (car.modValue ?? 0))}</b></span>
                     </div>
-                    {listings[car.id] !== undefined ? (
+                    {playerListedVehicleIds.includes(car.id) ? (
+                      <div className="listed-status" data-testid={`status-player-listed-${car.id}`}>
+                        Oyuncu pazarında ilanda · kaldırmak için bilgisayarı aç
+                      </div>
+                    ) : listings[car.id] !== undefined ? (
                       <button className="button button-outline list-button" onClick={() => onCancelListing(car.id)} data-testid={`button-cancel-listing-${car.id}`}><RotateCcw size={15} /> İlanı geri çek</button>
                     ) : (
                       <button className="button button-outline list-button" onClick={() => onSell(car.id, Number(sellPrices[car.id] ?? getVehicleValue(car)))} data-testid={`button-sell-${car.id}`}><ArrowUpRight size={15} /> Satışa ilan ver</button>

@@ -14,6 +14,8 @@ tags:
     description: Public licensed vehicle model files and source previews
   - name: gameAccount
     description: Authenticated player profile and cloud save
+  - name: playerMarket
+    description: Player-to-player vehicle listings and trade history
 paths:
   /account/profile:
     get:
@@ -111,6 +113,127 @@ paths:
           description: A save has already been imported or created
         "401":
           description: Sign-in is required
+  /account/market/listings:
+    get:
+      operationId: getPlayerMarket
+      tags: [playerMarket]
+      summary: Browse active player vehicle listings
+      responses:
+        "200":
+          description: Active listings available to the signed-in player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerMarketResponse"
+        "401":
+          description: Sign-in is required
+    post:
+      operationId: createPlayerListing
+      tags: [playerMarket]
+      summary: List an owned vehicle at a chosen price
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerListingInput"
+      responses:
+        "201":
+          description: Listing created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerListing"
+        "400":
+          description: Invalid vehicle or price
+        "409":
+          description: Save revision conflict or vehicle is unavailable
+  /account/market/listings/{listingId}:
+    patch:
+      operationId: updatePlayerListing
+      tags: [playerMarket]
+      summary: Change the price of an active listing
+      parameters:
+        - in: path
+          name: listingId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerListingPriceInput"
+      responses:
+        "200":
+          description: Listing updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerListing"
+        "404":
+          description: Listing not found
+        "409":
+          description: Listing is no longer active
+    delete:
+      operationId: cancelPlayerListing
+      tags: [playerMarket]
+      summary: Cancel an active listing
+      parameters:
+        - in: path
+          name: listingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Listing cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerListing"
+        "404":
+          description: Listing not found
+        "409":
+          description: Listing is no longer active
+  /account/market/listings/{listingId}/purchase:
+    post:
+      operationId: purchasePlayerListing
+      tags: [playerMarket]
+      summary: Buy a vehicle from another player
+      parameters:
+        - in: path
+          name: listingId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerListingPurchaseInput"
+      responses:
+        "200":
+          description: Vehicle purchased and both player saves updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerTradeResult"
+        "400":
+          description: Invalid purchase request
+        "409":
+          description: Listing sold, balance insufficient, or save revision changed
+  /account/market/history:
+    get:
+      operationId: getPlayerTradeHistory
+      tags: [playerMarket]
+      summary: Get completed purchases and sales for the signed-in player
+      responses:
+        "200":
+          description: Completed trades involving the signed-in player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerTradeHistoryResponse"
   /game-assets/{assetId}:
     get:
       operationId: getGameAsset
@@ -278,6 +401,73 @@ components:
         revision: { type: integer }
         balance: { type: integer }
         savedAt: { type: string, format: date-time }
+    PlayerListing:
+      type: object
+      required: [id, sellerUsername, vehicleId, vehicle, price, createdAt, isOwn]
+      properties:
+        id: { type: string }
+        sellerUsername: { type: string }
+        vehicleId: { type: string }
+        vehicle: { type: object, additionalProperties: true }
+        price: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        isOwn: { type: boolean }
+    PlayerMarketResponse:
+      type: object
+      required: [listings]
+      properties:
+        listings:
+          type: array
+          items: { $ref: "#/components/schemas/PlayerListing" }
+    PlayerListingInput:
+      type: object
+      required: [operationId, expectedRevision, vehicleId, price]
+      properties:
+        operationId: { type: string, minLength: 8, maxLength: 80 }
+        expectedRevision: { type: integer, minimum: 1 }
+        vehicleId: { type: string, minLength: 1, maxLength: 100 }
+        price: { type: integer, minimum: 1, maximum: 2000000000 }
+    PlayerListingPriceInput:
+      type: object
+      required: [operationId, price]
+      properties:
+        operationId: { type: string, minLength: 8, maxLength: 80 }
+        price: { type: integer, minimum: 1, maximum: 2000000000 }
+    PlayerListingPurchaseInput:
+      type: object
+      required: [operationId, expectedRevision]
+      properties:
+        operationId: { type: string, minLength: 8, maxLength: 80 }
+        expectedRevision: { type: integer, minimum: 1 }
+    PlayerTrade:
+      type: object
+      required: [id, listingId, side, vehicle, price, commission, sellerProceeds, otherUsername, createdAt, buyerRevision, sellerRevision]
+      properties:
+        id: { type: string }
+        listingId: { type: string }
+        side: { type: string, enum: [buy, sell] }
+        vehicle: { type: object, additionalProperties: true }
+        price: { type: integer }
+        commission: { type: integer }
+        sellerProceeds: { type: integer }
+        otherUsername: { type: string }
+        createdAt: { type: string, format: date-time }
+        buyerRevision: { type: integer }
+        sellerRevision: { type: integer }
+    PlayerTradeHistoryResponse:
+      type: object
+      required: [trades]
+      properties:
+        trades:
+          type: array
+          items: { $ref: "#/components/schemas/PlayerTrade" }
+    PlayerTradeResult:
+      type: object
+      required: [trade, revision, save]
+      properties:
+        trade: { $ref: "#/components/schemas/PlayerTrade" }
+        revision: { type: integer }
+        save: { $ref: "#/components/schemas/GameSaveData" }
     VehicleAssetError:
       type: object
       properties:

@@ -1,4 +1,5 @@
 import { createInsertSchema } from "drizzle-zod";
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -74,6 +75,65 @@ export const gameLedgerTable = pgTable(
   ],
 );
 
+export const gameVehicleListingsTable = pgTable(
+  "game_vehicle_listings",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    sellerUserId: text("seller_user_id")
+      .notNull()
+      .references(() => gameAccountsTable.userId, { onDelete: "cascade" }),
+    vehicleId: varchar("vehicle_id", { length: 100 }).notNull(),
+    vehicle: jsonb("vehicle").$type<Record<string, unknown>>().notNull(),
+    price: integer("price").notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("active"),
+    createOperationId: varchar("create_operation_id", { length: 96 }).notNull(),
+    createPayloadHash: varchar("create_payload_hash", { length: 64 }).notNull(),
+    buyerUserId: text("buyer_user_id").references(() => gameAccountsTable.userId, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+    soldAt: timestamp("sold_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("game_vehicle_listing_create_operation_unique").on(table.sellerUserId, table.createOperationId),
+    uniqueIndex("game_vehicle_listing_active_vehicle_unique")
+      .on(table.sellerUserId, table.vehicleId)
+      .where(sql`${table.status} = 'active'`),
+    index("game_vehicle_listing_status_created_index").on(table.status, table.createdAt),
+    index("game_vehicle_listing_seller_status_index").on(table.sellerUserId, table.status),
+  ],
+);
+
+export const gameVehicleTradesTable = pgTable(
+  "game_vehicle_trades",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    listingId: varchar("listing_id", { length: 64 })
+      .notNull()
+      .references(() => gameVehicleListingsTable.id, { onDelete: "cascade" }),
+    sellerUserId: text("seller_user_id")
+      .notNull()
+      .references(() => gameAccountsTable.userId, { onDelete: "cascade" }),
+    buyerUserId: text("buyer_user_id")
+      .notNull()
+      .references(() => gameAccountsTable.userId, { onDelete: "cascade" }),
+    buyerOperationId: varchar("buyer_operation_id", { length: 96 }).notNull(),
+    payloadHash: varchar("payload_hash", { length: 64 }).notNull(),
+    vehicle: jsonb("vehicle").$type<Record<string, unknown>>().notNull(),
+    price: integer("price").notNull(),
+    commission: integer("commission").notNull(),
+    sellerProceeds: integer("seller_proceeds").notNull(),
+    buyerRevision: integer("buyer_revision").notNull(),
+    sellerRevision: integer("seller_revision").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("game_vehicle_trade_listing_unique").on(table.listingId),
+    uniqueIndex("game_vehicle_trade_buyer_operation_unique").on(table.buyerUserId, table.buyerOperationId),
+    index("game_vehicle_trade_buyer_created_index").on(table.buyerUserId, table.createdAt),
+    index("game_vehicle_trade_seller_created_index").on(table.sellerUserId, table.createdAt),
+  ],
+);
+
 export const insertGameAccountSchema = createInsertSchema(gameAccountsTable).omit({
   createdAt: true,
   updatedAt: true,
@@ -92,6 +152,8 @@ export type GameAccount = typeof gameAccountsTable.$inferSelect;
 export type GameSaveSnapshot = typeof gameSaveSnapshotsTable.$inferSelect;
 export type GameOwnedVehicle = typeof gameOwnedVehiclesTable.$inferSelect;
 export type GameLedgerEntry = typeof gameLedgerTable.$inferSelect;
+export type GameVehicleListing = typeof gameVehicleListingsTable.$inferSelect;
+export type GameVehicleTrade = typeof gameVehicleTradesTable.$inferSelect;
 export type InsertGameAccount = z.infer<typeof insertGameAccountSchema>;
 export type InsertGameSaveSnapshot = z.infer<typeof insertGameSaveSnapshotSchema>;
 export type InsertGameOwnedVehicle = z.infer<typeof insertGameOwnedVehicleSchema>;

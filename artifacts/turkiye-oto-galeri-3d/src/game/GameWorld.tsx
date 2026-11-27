@@ -77,6 +77,8 @@ type GameWorldProps = {
   vehicle: Vehicle;
   marketCars: Vehicle[];
   ownedCars: Vehicle[];
+  playerListedVehicleIds: string[];
+  onPlayerListingIds: (ids: string[]) => void;
   listings: Record<string, number>;
   worldParking: WorldParking;
   buyerOffers: Record<string, number>;
@@ -87,6 +89,8 @@ type GameWorldProps = {
   onAcceptBuyer: (id: string, price: number) => void;
   onNegotiate: (id: string, price: number) => NegotiationResult;
   onBuy: (id: string, price?: number, pose?: WorldParkingPose) => void;
+  onPreparePlayerMarket: () => Promise<number | null>;
+  onApplyPlayerMarketSave: (save: import('./types').GameSave, revision: number) => boolean;
   onOpenMarket: () => void;
   active: boolean;
   day: number;
@@ -152,6 +156,8 @@ export default function GameWorld({
   vehicle,
   marketCars,
   ownedCars,
+  playerListedVehicleIds,
+  onPlayerListingIds,
   listings,
   worldParking,
   buyerOffers,
@@ -162,6 +168,8 @@ export default function GameWorld({
   onAcceptBuyer,
   onNegotiate,
   onBuy,
+  onPreparePlayerMarket,
+  onApplyPlayerMarketSave,
   onOpenMarket,
   active,
   preferences,
@@ -3485,10 +3493,14 @@ export default function GameWorld({
           activeVehicleId={vehicle.id}
           marketCars={marketCars}
           ownedCars={ownedCars}
+          playerListedVehicleIds={playerListedVehicleIds}
+          onPlayerListingIds={onPlayerListingIds}
           listings={listings}
           buyerOffers={buyerOffers}
           worldParking={worldParking}
           onBuy={onBuy}
+          onPreparePlayerMarket={onPreparePlayerMarket}
+          onApplyPlayerMarketSave={onApplyPlayerMarketSave}
           onNegotiate={onNegotiate}
           onList={onList}
           onCancelListing={onCancelListing}
@@ -3631,7 +3643,9 @@ export default function GameWorld({
       {onFoot && nearbyOwnedCar && !nearbyMarketCar && !inspection && (
         <section className="market-proximity-card world-trading-card" aria-label="Kendi aracını sat">
           <strong>{nearbyOwnedCar.name} · Senin aracın</strong>
-          {listings[nearbyOwnedCar.id] ? (
+          {playerListedVehicleIds.includes(nearbyOwnedCar.id) ? (
+            <small>Bu araç oyuncu pazarında ilanda; kullanılamaz ve galeride satışa çıkarılamaz.</small>
+          ) : listings[nearbyOwnedCar.id] ? (
             <>
               <small>İlan: {listings[nearbyOwnedCar.id].toLocaleString('tr-TR')} ₺ · Satışta %4 komisyon uygulanır.</small>
               <b>Alıcı teklifi: {(buyerOffers[nearbyOwnedCar.id] ?? 0).toLocaleString('tr-TR')} ₺</b>

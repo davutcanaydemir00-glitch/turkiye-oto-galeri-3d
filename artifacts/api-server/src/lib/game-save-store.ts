@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
-import { db, gameAccountsTable, gameLedgerTable, gameOwnedVehiclesTable, gameSaveSnapshotsTable } from "@workspace/db";
+import { db, gameAccountsTable, gameLedgerTable, gameOwnedVehiclesTable, gameSaveSnapshotsTable, gameVehicleListingsTable } from "@workspace/db";
 import { parseGameSnapshot, validateSaveTransition, type GameSnapshot } from "./game-account-rules";
 
 export class GameSaveError extends Error {
@@ -44,6 +45,18 @@ export async function commitGameSave(input: {
       if (!previous) throw new GameSaveError(500, "Sunucudaki kayıt okunamadı.");
       const transition = validateSaveTransition(previous, input.save);
       if (!transition.ok) throw new GameSaveError(409, "Bu kayıt para veya araç sahipliği kurallarını geçemedi.");
+      const lockedListings = await tx.select().from(gameVehicleListingsTable).where(and(
+        eq(gameVehicleListingsTable.sellerUserId, input.userId),
+        eq(gameVehicleListingsTable.status, "active"),
+      )).for("update");
+      for (const listing of lockedListings) {
+        const beforeCar = previous.ownedCars.find((car) => String(car.id) === listing.vehicleId);
+        const afterCar = input.save.ownedCars.find((car) => String(car.id) === listing.vehicleId);
+        if (!beforeCar || !afterCar || !isDeepStrictEqual(afterCar, listing.vehicle) ||
+            input.save.activeVehicleId === listing.vehicleId || input.save.listings[listing.vehicleId] !== undefined) {
+          throw new GameSaveError(409, "Oyuncu pazarındaki araç satılamaz, sürülemez veya değiştirilemez.");
+        }
+      }
     }
     const now = new Date();
     const revision = (current?.revision ?? 0) + 1;

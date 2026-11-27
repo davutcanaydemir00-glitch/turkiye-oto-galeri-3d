@@ -28,6 +28,13 @@ import type {
   GameSaveResponse,
   GameSaveUpdateInput,
   HealthStatus,
+  PlayerListing,
+  PlayerListingInput,
+  PlayerListingPriceInput,
+  PlayerListingPurchaseInput,
+  PlayerMarketResponse,
+  PlayerTradeHistoryResponse,
+  PlayerTradeResult,
   VehicleAssetError
 } from './api.schemas';
 
@@ -475,6 +482,500 @@ export const useImportGameSave = <TError = ErrorType<void>,
       > => {
       return useMutation(getImportGameSaveMutationOptions(options));
     }
+
+export const getGetPlayerMarketUrl = () => {
+
+
+
+
+  return `/api/account/market/listings`
+}
+
+/**
+ * @summary Browse active player vehicle listings
+ */
+export const getPlayerMarket = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlayerMarketResponse> => {
+
+  return customFetch<PlayerMarketResponse>(getGetPlayerMarketUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlayerMarketQueryKey = () => {
+    return [
+    `/api/account/market/listings`
+    ] as const;
+    }
+
+
+export const getGetPlayerMarketQueryOptions = <TData = Awaited<ReturnType<typeof getPlayerMarket>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlayerMarket>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlayerMarketQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlayerMarket>>> = ({ signal }) => getPlayerMarket({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlayerMarket>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlayerMarketQueryResult = NonNullable<Awaited<ReturnType<typeof getPlayerMarket>>>
+export type GetPlayerMarketQueryError = ErrorType<void>
+
+
+/**
+ * @summary Browse active player vehicle listings
+ */
+
+export function useGetPlayerMarket<TData = Awaited<ReturnType<typeof getPlayerMarket>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlayerMarket>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlayerMarketQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePlayerListingUrl = () => {
+
+
+
+
+  return `/api/account/market/listings`
+}
+
+/**
+ * @summary List an owned vehicle at a chosen price
+ */
+export const createPlayerListing = async (playerListingInput: PlayerListingInput, options?: Parameters<typeof customFetch>[1]): Promise<PlayerListing> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PlayerListing>(getCreatePlayerListingUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(playerListingInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePlayerListingMutationKey = () => ['createPlayerListing'] as const;
+
+export const getCreatePlayerListingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPlayerListing>>, TError,CreatePlayerListingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPlayerListing>>, TError,CreatePlayerListingMutationVariables, TContext> => {
+
+const mutationKey = getCreatePlayerListingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPlayerListing>>, CreatePlayerListingMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPlayerListing(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePlayerListingMutationResult = NonNullable<Awaited<ReturnType<typeof createPlayerListing>>>
+    export type CreatePlayerListingMutationBody = BodyType<PlayerListingInput>
+    export type CreatePlayerListingMutationError = ErrorType<void>
+    export type CreatePlayerListingMutationVariables = {data: BodyType<PlayerListingInput>}
+
+    /**
+ * @summary List an owned vehicle at a chosen price
+ */
+export const useCreatePlayerListing = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPlayerListing>>, TError,CreatePlayerListingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createPlayerListing>>,
+        TError,
+        CreatePlayerListingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePlayerListingMutationOptions(options));
+    }
+
+export const getUpdatePlayerListingUrl = (listingId: string,) => {
+
+
+
+
+  return `/api/account/market/listings/${listingId}`
+}
+
+/**
+ * @summary Change the price of an active listing
+ */
+export const updatePlayerListing = async (listingId: string,
+    playerListingPriceInput: PlayerListingPriceInput, options?: Parameters<typeof customFetch>[1]): Promise<PlayerListing> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PlayerListing>(getUpdatePlayerListingUrl(listingId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(playerListingPriceInput)
+  }
+);}
+
+
+
+
+
+export const getUpdatePlayerListingMutationKey = () => ['updatePlayerListing'] as const;
+
+export const getUpdatePlayerListingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePlayerListing>>, TError,UpdatePlayerListingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePlayerListing>>, TError,UpdatePlayerListingMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePlayerListingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePlayerListing>>, UpdatePlayerListingMutationVariables> = (props) => {
+          const {listingId,data} = props ?? {};
+
+          return  updatePlayerListing(listingId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePlayerListingMutationResult = NonNullable<Awaited<ReturnType<typeof updatePlayerListing>>>
+    export type UpdatePlayerListingMutationBody = BodyType<PlayerListingPriceInput>
+    export type UpdatePlayerListingMutationError = ErrorType<void>
+    export type UpdatePlayerListingMutationVariables = {listingId: string;data: BodyType<PlayerListingPriceInput>}
+
+    /**
+ * @summary Change the price of an active listing
+ */
+export const useUpdatePlayerListing = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePlayerListing>>, TError,UpdatePlayerListingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePlayerListing>>,
+        TError,
+        UpdatePlayerListingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePlayerListingMutationOptions(options));
+    }
+
+export const getCancelPlayerListingUrl = (listingId: string,) => {
+
+
+
+
+  return `/api/account/market/listings/${listingId}`
+}
+
+/**
+ * @summary Cancel an active listing
+ */
+export const cancelPlayerListing = async (listingId: string, options?: Parameters<typeof customFetch>[1]): Promise<PlayerListing> => {
+
+  return customFetch<PlayerListing>(getCancelPlayerListingUrl(listingId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getCancelPlayerListingMutationKey = () => ['cancelPlayerListing'] as const;
+
+export const getCancelPlayerListingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelPlayerListing>>, TError,CancelPlayerListingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelPlayerListing>>, TError,CancelPlayerListingMutationVariables, TContext> => {
+
+const mutationKey = getCancelPlayerListingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelPlayerListing>>, CancelPlayerListingMutationVariables> = (props) => {
+          const {listingId} = props ?? {};
+
+          return  cancelPlayerListing(listingId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelPlayerListingMutationResult = NonNullable<Awaited<ReturnType<typeof cancelPlayerListing>>>
+
+    export type CancelPlayerListingMutationError = ErrorType<void>
+    export type CancelPlayerListingMutationVariables = {listingId: string}
+
+    /**
+ * @summary Cancel an active listing
+ */
+export const useCancelPlayerListing = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelPlayerListing>>, TError,CancelPlayerListingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof cancelPlayerListing>>,
+        TError,
+        CancelPlayerListingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelPlayerListingMutationOptions(options));
+    }
+
+export const getPurchasePlayerListingUrl = (listingId: string,) => {
+
+
+
+
+  return `/api/account/market/listings/${listingId}/purchase`
+}
+
+/**
+ * @summary Buy a vehicle from another player
+ */
+export const purchasePlayerListing = async (listingId: string,
+    playerListingPurchaseInput: PlayerListingPurchaseInput, options?: Parameters<typeof customFetch>[1]): Promise<PlayerTradeResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PlayerTradeResult>(getPurchasePlayerListingUrl(listingId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(playerListingPurchaseInput)
+  }
+);}
+
+
+
+
+
+export const getPurchasePlayerListingMutationKey = () => ['purchasePlayerListing'] as const;
+
+export const getPurchasePlayerListingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof purchasePlayerListing>>, TError,PurchasePlayerListingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof purchasePlayerListing>>, TError,PurchasePlayerListingMutationVariables, TContext> => {
+
+const mutationKey = getPurchasePlayerListingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof purchasePlayerListing>>, PurchasePlayerListingMutationVariables> = (props) => {
+          const {listingId,data} = props ?? {};
+
+          return  purchasePlayerListing(listingId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PurchasePlayerListingMutationResult = NonNullable<Awaited<ReturnType<typeof purchasePlayerListing>>>
+    export type PurchasePlayerListingMutationBody = BodyType<PlayerListingPurchaseInput>
+    export type PurchasePlayerListingMutationError = ErrorType<void>
+    export type PurchasePlayerListingMutationVariables = {listingId: string;data: BodyType<PlayerListingPurchaseInput>}
+
+    /**
+ * @summary Buy a vehicle from another player
+ */
+export const usePurchasePlayerListing = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof purchasePlayerListing>>, TError,PurchasePlayerListingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof purchasePlayerListing>>,
+        TError,
+        PurchasePlayerListingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPurchasePlayerListingMutationOptions(options));
+    }
+
+export const getGetPlayerTradeHistoryUrl = () => {
+
+
+
+
+  return `/api/account/market/history`
+}
+
+/**
+ * @summary Get completed purchases and sales for the signed-in player
+ */
+export const getPlayerTradeHistory = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlayerTradeHistoryResponse> => {
+
+  return customFetch<PlayerTradeHistoryResponse>(getGetPlayerTradeHistoryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlayerTradeHistoryQueryKey = () => {
+    return [
+    `/api/account/market/history`
+    ] as const;
+    }
+
+
+export const getGetPlayerTradeHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getPlayerTradeHistory>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlayerTradeHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlayerTradeHistoryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlayerTradeHistory>>> = ({ signal }) => getPlayerTradeHistory({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlayerTradeHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlayerTradeHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getPlayerTradeHistory>>>
+export type GetPlayerTradeHistoryQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get completed purchases and sales for the signed-in player
+ */
+
+export function useGetPlayerTradeHistory<TData = Awaited<ReturnType<typeof getPlayerTradeHistory>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlayerTradeHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlayerTradeHistoryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetGameAssetUrl = (assetId: string,) => {
 

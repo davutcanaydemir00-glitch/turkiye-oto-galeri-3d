@@ -104,6 +104,100 @@ export interface GameSaveMutationResult {
   savedAt: string;
 }
 
+export type PlayerListingVehicle = { [key: string]: unknown };
+
+export interface PlayerListing {
+  id: string;
+  sellerUsername: string;
+  vehicleId: string;
+  vehicle: PlayerListingVehicle;
+  /** @minimum 1 */
+  price: number;
+  createdAt: string;
+  isOwn: boolean;
+}
+
+export interface PlayerMarketResponse {
+  listings: PlayerListing[];
+}
+
+export interface PlayerListingInput {
+  /**
+     * @minLength 8
+     * @maxLength 80
+     */
+  operationId: string;
+  /** @minimum 1 */
+  expectedRevision: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  vehicleId: string;
+  /**
+     * @minimum 1
+     * @maximum 2000000000
+     */
+  price: number;
+}
+
+export interface PlayerListingPriceInput {
+  /**
+     * @minLength 8
+     * @maxLength 80
+     */
+  operationId: string;
+  /**
+     * @minimum 1
+     * @maximum 2000000000
+     */
+  price: number;
+}
+
+export interface PlayerListingPurchaseInput {
+  /**
+     * @minLength 8
+     * @maxLength 80
+     */
+  operationId: string;
+  /** @minimum 1 */
+  expectedRevision: number;
+}
+
+export type PlayerTradeSide = typeof PlayerTradeSide[keyof typeof PlayerTradeSide];
+
+
+export const PlayerTradeSide = {
+  buy: 'buy',
+  sell: 'sell',
+} as const;
+
+export type PlayerTradeVehicle = { [key: string]: unknown };
+
+export interface PlayerTrade {
+  id: string;
+  listingId: string;
+  side: PlayerTradeSide;
+  vehicle: PlayerTradeVehicle;
+  price: number;
+  commission: number;
+  sellerProceeds: number;
+  otherUsername: string;
+  createdAt: string;
+  buyerRevision: number;
+  sellerRevision: number;
+}
+
+export interface PlayerTradeHistoryResponse {
+  trades: PlayerTrade[];
+}
+
+export interface PlayerTradeResult {
+  trade: PlayerTrade;
+  revision: number;
+  save: GameSaveData;
+}
+
 export interface VehicleAssetError {
   code: string;
   message: string;

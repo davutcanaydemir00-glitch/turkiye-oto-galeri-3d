@@ -14,3 +14,4 @@
 - [Dealership and services](dealership-services.md) — vitrin bays append-only; attendant-filled live fuel; walk-in station market; no kerb at gallery front.
 - [City buildings](city-buildings.md) — merged textured facades + instanced window/balcony/cumba detail; keep parcel plan and colliders stable.
 - [Cloud save trust](cloud-save-policy.md) — legacy imports are not verified earnings; preserve ordered offline actions and separate local restarts from cloud progress.
+- [Player market locks](player-market-locks.md) — keep peer listings separate from NPC listings; lock listed cars until cancellation or sale.

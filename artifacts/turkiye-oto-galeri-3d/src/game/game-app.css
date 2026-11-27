@@ -2580,6 +2580,22 @@
 .dealer-site-row-actions { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: 330px; }
 .dealer-site-row-actions input { width: 110px; border: 1px solid #c8ced4; border-radius: 4px; padding: 6px; font-size: 12px; }
 .dealer-site-listed { font-size: 12px; font-weight: 700; color: #2f7a43; align-self: center; }
+.dealer-player-section-title { margin: 4px 0 0; color: #252b31; font-size: 15px; }
+.dealer-player-notice { margin: 8px 14px 0; padding: 8px 10px; border-radius: 5px; background: #fff5e6; color: #7b4f0a; font-size: 12px; }
+.dealer-player-history { flex-shrink: 0; padding: 8px 14px 12px; border-top: 1px solid #dde1e5; background: #fff; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 14px; font-size: 11px; color: #59626b; }
+.dealer-player-history h3 { grid-column: 1 / -1; }
+.dealer-player-history > div { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+.dealer-player-history strong { color: #2f7a43; }
+.dealer-player-history small { grid-column: 1 / -1; }
+.dealer-player-section-title { flex-basis: 100%; }
+@media (max-width: 640px) {
+  .dealer-site-header { gap: 6px; flex-wrap: wrap; }
+  .dealer-site-header nav { order: 4; flex-basis: 100%; overflow-x: auto; }
+  .dealer-site-header nav button { white-space: nowrap; padding: 7px 8px; font-size: 11px; }
+  .dealer-site-row { grid-template-columns: 72px 1fr; }
+  .dealer-site-row-actions { grid-column: 1 / -1; max-width: none; justify-content: flex-start; }
+  .dealer-site-row-actions input { flex: 1; min-width: 80px; }
+}
 @media (max-height: 520px) {
   .dealer-site { border-width: 5px; }
   .dealer-site-photo { height: 80px; }

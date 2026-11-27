@@ -130,6 +130,182 @@ export const ImportGameSaveResponse = zod.object({
 
 
 /**
+ * @summary Browse active player vehicle listings
+ */
+
+
+
+export const GetPlayerMarketResponse = zod.object({
+  "listings": zod.array(zod.object({
+  "id": zod.string(),
+  "sellerUsername": zod.string(),
+  "vehicleId": zod.string(),
+  "vehicle": zod.record(zod.string(), zod.unknown()),
+  "price": zod.number().int().min(1),
+  "createdAt": zod.coerce.date(),
+  "isOwn": zod.boolean()
+}))
+})
+
+
+/**
+ * @summary List an owned vehicle at a chosen price
+ */
+export const createPlayerListingBodyOperationIdMin = 8;
+export const createPlayerListingBodyOperationIdMax = 80;
+
+
+export const createPlayerListingBodyVehicleIdMax = 100;
+
+export const createPlayerListingBodyPriceMax = 2000000000;
+
+
+
+export const CreatePlayerListingBody = zod.object({
+  "operationId": zod.string().min(createPlayerListingBodyOperationIdMin).max(createPlayerListingBodyOperationIdMax),
+  "expectedRevision": zod.number().int().min(1),
+  "vehicleId": zod.string().min(1).max(createPlayerListingBodyVehicleIdMax),
+  "price": zod.number().int().min(1).max(createPlayerListingBodyPriceMax)
+})
+
+
+
+
+export const CreatePlayerListingResponse = zod.object({
+  "id": zod.string(),
+  "sellerUsername": zod.string(),
+  "vehicleId": zod.string(),
+  "vehicle": zod.record(zod.string(), zod.unknown()),
+  "price": zod.number().int().min(1),
+  "createdAt": zod.coerce.date(),
+  "isOwn": zod.boolean()
+})
+
+
+/**
+ * @summary Change the price of an active listing
+ */
+export const UpdatePlayerListingParams = zod.object({
+  "listingId": zod.coerce.string()
+})
+
+export const updatePlayerListingBodyOperationIdMin = 8;
+export const updatePlayerListingBodyOperationIdMax = 80;
+
+export const updatePlayerListingBodyPriceMax = 2000000000;
+
+
+
+export const UpdatePlayerListingBody = zod.object({
+  "operationId": zod.string().min(updatePlayerListingBodyOperationIdMin).max(updatePlayerListingBodyOperationIdMax),
+  "price": zod.number().int().min(1).max(updatePlayerListingBodyPriceMax)
+})
+
+
+
+
+export const UpdatePlayerListingResponse = zod.object({
+  "id": zod.string(),
+  "sellerUsername": zod.string(),
+  "vehicleId": zod.string(),
+  "vehicle": zod.record(zod.string(), zod.unknown()),
+  "price": zod.number().int().min(1),
+  "createdAt": zod.coerce.date(),
+  "isOwn": zod.boolean()
+})
+
+
+/**
+ * @summary Cancel an active listing
+ */
+export const CancelPlayerListingParams = zod.object({
+  "listingId": zod.coerce.string()
+})
+
+
+
+
+export const CancelPlayerListingResponse = zod.object({
+  "id": zod.string(),
+  "sellerUsername": zod.string(),
+  "vehicleId": zod.string(),
+  "vehicle": zod.record(zod.string(), zod.unknown()),
+  "price": zod.number().int().min(1),
+  "createdAt": zod.coerce.date(),
+  "isOwn": zod.boolean()
+})
+
+
+/**
+ * @summary Buy a vehicle from another player
+ */
+export const PurchasePlayerListingParams = zod.object({
+  "listingId": zod.coerce.string()
+})
+
+export const purchasePlayerListingBodyOperationIdMin = 8;
+export const purchasePlayerListingBodyOperationIdMax = 80;
+
+
+
+
+export const PurchasePlayerListingBody = zod.object({
+  "operationId": zod.string().min(purchasePlayerListingBodyOperationIdMin).max(purchasePlayerListingBodyOperationIdMax),
+  "expectedRevision": zod.number().int().min(1)
+})
+
+export const purchasePlayerListingResponseSaveMoneyMin = 0;
+
+
+
+
+export const PurchasePlayerListingResponse = zod.object({
+  "trade": zod.object({
+  "id": zod.string(),
+  "listingId": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "vehicle": zod.record(zod.string(), zod.unknown()),
+  "price": zod.number().int(),
+  "commission": zod.number().int(),
+  "sellerProceeds": zod.number().int(),
+  "otherUsername": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "buyerRevision": zod.number().int(),
+  "sellerRevision": zod.number().int()
+}),
+  "revision": zod.number().int(),
+  "save": zod.object({
+  "version": zod.number().int(),
+  "money": zod.number().int().min(purchasePlayerListingResponseSaveMoneyMin),
+  "day": zod.number().int().min(1),
+  "activeVehicleId": zod.string(),
+  "ownedCars": zod.array(zod.record(zod.string(), zod.unknown())),
+  "marketCars": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+})
+
+
+/**
+ * @summary Get completed purchases and sales for the signed-in player
+ */
+export const GetPlayerTradeHistoryResponse = zod.object({
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "listingId": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "vehicle": zod.record(zod.string(), zod.unknown()),
+  "price": zod.number().int(),
+  "commission": zod.number().int(),
+  "sellerProceeds": zod.number().int(),
+  "otherUsername": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "buyerRevision": zod.number().int(),
+  "sellerRevision": zod.number().int()
+}))
+})
+
+
+/**
  * Serves only the licensed import manifest from project App Storage. No arbitrary paths, uploads, or upstream URLs.
  * @summary Download an approved project-owned city model or PBR texture
  */
