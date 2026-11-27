@@ -55,9 +55,9 @@ test("allows the exact daily ledger result", () => {
 
 test("allows a market vehicle only when the balance covers its price", () => {
   const before = parseGameSnapshot(snapshot());
-  const purchased = { ...car("market-1", 280_000) };
+  const purchased = { ...car("market-1", 294_000) };
   const after = parseGameSnapshot(snapshot({
-    money: 49_720_000,
+    money: 49_706_000,
     ownedCars: [car("starter-01", 185_000), purchased],
     marketCars: [],
   }));

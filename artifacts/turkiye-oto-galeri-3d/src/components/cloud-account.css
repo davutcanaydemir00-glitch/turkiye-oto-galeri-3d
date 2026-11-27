@@ -52,6 +52,10 @@
   box-shadow: 0 0 0 3px #5f9a7d1b;
 }
 
+.cloud-account-trigger-warning .account-presence {
+  background: #ad6f27;
+}
+
 .cloud-account-panel {
   position: absolute;
   top: calc(100% + 9px);

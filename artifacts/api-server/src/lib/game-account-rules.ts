@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 export type GameSnapshot = Record<string, unknown> & {
   money: number;
   day: number;
@@ -16,8 +18,10 @@ const vehicleCategories = new Set([
 const partIds = ["engine", "oil", "battery", "brakes", "tires", "suspension", "radiator", "transmission", "body"] as const;
 const partPrices: Record<(typeof partIds)[number], number> = {
   engine: 19_000, oil: 2_800, battery: 7_500, brakes: 12_500, tires: 18_000,
-  suspension: 21_000, radiator: 10_500, transmission: 16_000, body: 13_000,
+  suspension: 21_000, radiator: 10_500, transmission: 16_500, body: 13_000,
 };
+const partLabor = { engine: 4200, oil: 900, battery: 850, brakes: 1700, tires: 1400, suspension: 2200, radiator: 1300, transmission: 2900, body: 2500 };
+const upgrades: Record<string, number> = { engineUpgrade: 45000, tiresUpgrade: 22000, brakesUpgrade: 28000, suspensionUpgrade: 32000 };
 const staffCosts: Record<string, number> = { sales: 18_000, mechanic: 25_000, manager: 38_000 };
 const staffLimits: Record<string, number> = { sales: 5, mechanic: 5, manager: 2 };
 
@@ -162,9 +166,11 @@ function buyerSaleCredit(before: GameSnapshot, after: GameSnapshot, excluded: Se
 }
 
 function sameMarketVehicle(purchased: Record<string, unknown>, listed: Record<string, unknown>) {
-  const stableFields = ["id", "name", "category", "visualProfile", "year", "km", "color", "condition", "fuel", "topSpeed", "acceleration", "engine"];
-  return stableFields.every((key) => purchased[key] === listed[key]) &&
-    Number(purchased.price) > 0 && Number(purchased.price) <= Number(listed.price);
+  const { price: buyPrice, repairCost: _buyRepair, ...actual } = purchased;
+  const { price: listPrice, repairCost: _listRepair, ...expected } = listed;
+  const minimum = Math.min(Math.ceil(Number(listPrice) * .96 / 1000) * 1000, Math.ceil(Number(listPrice) * .98));
+  return isDeepStrictEqual(actual, expected) &&
+    Number(buyPrice) >= minimum && Number(buyPrice) <= Number(listPrice);
 }
 
 type GeneratedMarketExpectation = {
@@ -180,6 +186,14 @@ function matchesGeneratedMarket(
   sourceId: string,
 ) {
   const source = expected.source;
+  const condition = Number(source.condition);
+  const engine = Number(source.engine);
+  const defaultHealth = {
+    engine, oil: Math.max(0, engine - 7), battery: Math.max(0, condition - 4),
+    brakes: Math.max(0, condition - 9), tires: Math.max(0, condition - 12),
+    suspension: Math.max(0, condition - 6), radiator: Math.max(0, engine - 10),
+    transmission: Math.max(0, engine - 5), body: condition,
+  };
   const validName = candidate.name === source.name ||
     (candidate.name === "Anadolu Rota 1.4" && candidate.category === "Şehir otomobili" && candidate.visualProfile === "hatch-city");
   const validModel = candidate.name === source.name
@@ -194,6 +208,12 @@ function matchesGeneratedMarket(
     candidate.engine === source.engine &&
     candidate.fuel === Math.max(0, Number(source.fuel) - 3) &&
     candidate.repairCost === 0 &&
+    Number(candidate.modValue ?? 0) === 0 &&
+    isDeepStrictEqual(candidate.partHealth, defaultHealth) &&
+    isDeepStrictEqual(candidate.cosmetics, { wheelStyle: "alloy", spoiler: "none", bodyKit: "none" }) &&
+    Object.keys(upgrades).every((field) => Number(candidate[field] ?? 0) === 0) &&
+    Number(candidate.topSpeed) <= Number(source.topSpeed) &&
+    Number(candidate.acceleration) >= Number(source.acceleration) &&
     validName &&
     validModel;
 }
@@ -211,7 +231,7 @@ function validateMarketChanges(before: GameSnapshot, after: GameSnapshot, allowe
   for (const [id, car] of nextMarket) {
     const existing = oldMarket.get(id);
     if (existing) {
-      if (!sameMarketVehicle(car, existing) || Number(car.price) !== Number(existing.price)) {
+      if (!isDeepStrictEqual(car, existing)) {
         return { ok: false as const, purchaseCost: 0 };
       }
       continue;
@@ -227,6 +247,10 @@ function validateMarketChanges(before: GameSnapshot, after: GameSnapshot, allowe
     if (!stillOwned && !before.listings[String(car.id)]) return { ok: false as const, purchaseCost: 0 };
   }
   const purchaseCost = addedOwned.reduce((sum, car) => sum + Number(car.price), 0);
+  const purchasedIds = new Set(addedOwned.map((car) => car.id));
+  if (before.marketCars.some((car) => !nextMarket.has(String(car.id)) && !purchasedIds.has(car.id))) {
+    return { ok: false as const, purchaseCost: 0 };
+  }
   // Existing garage vehicles may not be duplicated or silently removed.
   if (after.ownedCars.length > oldOwned.size + addedOwned.length) return { ok: false as const, purchaseCost: 0 };
   return { ok: true as const, purchaseCost };
@@ -258,6 +282,9 @@ function buildGeneratedMarket(before: GameSnapshot, after: GameSnapshot, soldIds
  * must come from the server-known market stock.
  */
 export function validateSaveTransition(before: GameSnapshot, after: GameSnapshot) {
+  if (after.catalogRevision !== before.catalogRevision || after.testFundsRevision !== before.testFundsRevision) {
+    return { ok: false as const, reason: "save_metadata" };
+  }
   const dayDelta = after.day - before.day;
   if (dayDelta < 0 || dayDelta > 30) return { ok: false as const, reason: "day_delta" };
   const removedIds = before.ownedCars
@@ -306,11 +333,7 @@ export function validateSaveTransition(before: GameSnapshot, after: GameSnapshot
 
   const oldParts = isRecord(before.partsInventory) ? before.partsInventory : {};
   const newParts = isRecord(after.partsInventory) ? after.partsInventory : {};
-  for (const part of partIds) {
-    const oldCount = Number(oldParts[part] ?? 0);
-    const newCount = Number(newParts[part] ?? 0);
-    if (newCount > oldCount) requiredSpend += (newCount - oldCount) * partPrices[part];
-  }
+  const consumedParts = Object.fromEntries(partIds.map((part) => [part, 0]));
 
   const previousVehicles = new Map(before.ownedCars.map((car) => [String(car.id), car]));
   let repairLabor = 0;
@@ -325,20 +348,36 @@ export function validateSaveTransition(before: GameSnapshot, after: GameSnapshot
     const oldModValue = finiteNumber(previous.modValue) ? previous.modValue : 0;
     const newModValue = finiteNumber(car.modValue) ? car.modValue : 0;
     if (newModValue < oldModValue) return { ok: false as const, reason: "vehicle_modification" };
-    requiredSpend += newModValue - oldModValue;
-
-    for (const upgrade of ["engineUpgrade", "tiresUpgrade", "brakesUpgrade", "suspensionUpgrade"]) {
+    let minimumModCost = car.color !== previous.color ? 9000 : 0;
+    for (const [upgrade, cost] of Object.entries(upgrades)) {
       const oldLevel = finiteNumber(previous[upgrade]) ? previous[upgrade] : 0;
       const newLevel = finiteNumber(car[upgrade]) ? car[upgrade] : 0;
       if (newLevel < oldLevel || newLevel > 3) return { ok: false as const, reason: "vehicle_upgrade" };
+      for (let level = oldLevel; level < newLevel; level += 1) minimumModCost += cost * (level + 1);
     }
+    const oldCosmetics = isRecord(previous.cosmetics) ? previous.cosmetics : {};
+    const newCosmetics = isRecord(car.cosmetics) ? car.cosmetics : {};
+    const cosmeticPrices: Record<string, Record<string, number>> = {
+      wheelStyle: { alloy: 0, sport: 18000, offroad: 24000 },
+      spoiler: { none: 0, touring: 16000, track: 28000 },
+      bodyKit: { none: 0, street: 22000, track: 38000 },
+    };
+    for (const [field, prices] of Object.entries(cosmeticPrices)) {
+      const chosen = String(newCosmetics[field] ?? (field === "wheelStyle" ? "alloy" : "none"));
+      if (!(chosen in prices)) return { ok: false as const, reason: "vehicle_cosmetic" };
+      if (chosen !== (oldCosmetics[field] ?? (field === "wheelStyle" ? "alloy" : "none"))) minimumModCost += prices[chosen];
+    }
+    if (newModValue - oldModValue < minimumModCost) return { ok: false as const, reason: "unpaid_modification" };
+    requiredSpend += newModValue - oldModValue;
     const engineUpgradeCount =
       (finiteNumber(car.engineUpgrade) ? car.engineUpgrade : 0) -
       (finiteNumber(previous.engineUpgrade) ? previous.engineUpgrade : 0);
+    const oldHealth = isRecord(previous.partHealth) ? previous.partHealth : {};
+    const newHealth = isRecord(car.partHealth) ? car.partHealth : {};
     if (engineUpgradeCount > 0) {
       if (
         Number(car.topSpeed) !== Number(previous.topSpeed) + engineUpgradeCount * 18 ||
-        Number(car.acceleration) !== Math.max(4, Number(previous.acceleration) - engineUpgradeCount * 1.3) ||
+        Math.abs(Number(car.acceleration) - Math.max(4, Number(previous.acceleration) - engineUpgradeCount * 1.3)) > .00001 ||
         (Number(car.engine) > Math.min(100, Number(previous.engine) + engineUpgradeCount * 3) &&
           !["engine", "oil", "radiator", "transmission"].some((part) =>
             Number(newHealth[part] ?? 100) > Number(oldHealth[part] ?? 100),
@@ -354,14 +393,27 @@ export function validateSaveTransition(before: GameSnapshot, after: GameSnapshot
       return { ok: false as const, reason: "vehicle_paint" };
     }
     if (Number(car.fuel) > Number(previous.fuel)) {
-      requiredSpend += (Number(car.fuel) - Number(previous.fuel)) * 42;
+      // The pump rounds each paid chunk to lira.
+      requiredSpend += Math.floor((Number(car.fuel) - Number(previous.fuel)) * 42);
     }
+    const cleanGain = Number(car.cleanliness ?? 100) - Number(previous.cleanliness ?? 100);
+    if (cleanGain > 0) requiredSpend += Math.min(350, Math.ceil(cleanGain / 30) * 180);
 
-    const oldHealth = isRecord(previous.partHealth) ? previous.partHealth : {};
-    const newHealth = isRecord(car.partHealth) ? car.partHealth : {};
     const repairedParts = partIds.filter((part) =>
       Number(newHealth[part] ?? 100) > Number(oldHealth[part] ?? 100),
     );
+    let maxCondition = Number(previous.condition);
+    let maxEngine = Math.min(100, Number(previous.engine) + engineUpgradeCount * 3);
+    for (const part of repairedParts) {
+      if (newHealth[part] !== 100) return { ok: false as const, reason: "partial_repair" };
+      maxCondition = part === "body" ? 100 : Math.min(100, maxCondition + (100 - Number(oldHealth[part])) * .18);
+      if (["engine", "oil", "radiator", "transmission"].includes(part)) {
+        maxEngine = Math.min(100, maxEngine + Math.max(8, (100 - Number(oldHealth[part])) * .45));
+      }
+    }
+    if (Number(car.condition) > maxCondition + .00001 || Number(car.engine) > maxEngine + .00001) {
+      return { ok: false as const, reason: "inflated_repair" };
+    }
     const conditionImproved = Number(car.condition) > Number(previous.condition);
     const engineImproved = Number(car.engine) > Number(previous.engine) && engineUpgradeCount === 0;
     if (conditionImproved || engineImproved || repairedParts.length) {
@@ -372,11 +424,15 @@ export function validateSaveTransition(before: GameSnapshot, after: GameSnapshot
       ) return { ok: false as const, reason: "vehicle_engine_repair" };
       if (conditionImproved && !repairedParts.length) return { ok: false as const, reason: "vehicle_condition_repair" };
       for (const part of repairedParts) {
-        const inventoryUsed = Number(oldParts[part] ?? 0) > Number(newParts[part] ?? 0);
-        repairLabor += 500;
-        if (!inventoryUsed) requiredSpend += partPrices[part];
+        consumedParts[part] += 1;
+        repairLabor += Math.max(500, Math.round(partLabor[part] * (1 - Math.min(.32, Number(beforeEmployees.mechanic) * .08))));
       }
     }
+  }
+  for (const part of partIds) {
+    // Count parts across the entire garage; a single item cannot repair two cars.
+    const bought = Math.max(0, Number(newParts[part]) - Number(oldParts[part]) + consumedParts[part]);
+    requiredSpend += bought * partPrices[part];
   }
   requiredSpend += repairLabor;
   const spendAvailable = creditBeforeSpend - balanceDelta;

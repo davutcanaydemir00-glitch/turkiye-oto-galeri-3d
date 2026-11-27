@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ClerkProvider, SignIn, SignUp, useClerk } from '@clerk/react';
+import { ClerkProvider, SignIn, SignUp, useAuth } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import { trTR } from '@clerk/localizations';
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import GameHud from '@/components/GameHud';
 import CloudAccountControl from '@/components/CloudAccountControl';
+import { cacheOwnerKey, latestJournalSave, readJournal } from '@/game/cloudSaveJournal';
+import { getGetGameProfileQueryKey, useGetGameProfile } from '@workspace/api-client-react';
 import GameWorld from '@/game/GameWorld';
 import '@/game/game-app.css';
 import { purchaseMarketVehicle } from '@/game/journeyRules';
@@ -39,8 +41,17 @@ import {
   type Vehicle,
 } from '@/game/types';
 
-function loadSave(): GameSave {
+function loadSave(accountId?: string | null): GameSave {
   try {
+    const owner = localStorage.getItem(cacheOwnerKey);
+    if (!accountId && owner && owner !== 'guest') return makeNewGame();
+    if (accountId) {
+      const journal = readJournal(accountId);
+      if (journal && localStorage.getItem(`drivex-local-only:${accountId}`) !== '1') {
+        return validateSave(latestJournalSave(journal)) ?? makeNewGame();
+      }
+      if (owner && owner !== 'guest' && owner !== accountId) return makeNewGame();
+    }
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return makeNewGame();
     return applyTestFunds(validateSave(JSON.parse(raw)) ?? makeNewGame());
@@ -68,7 +79,11 @@ function storedSaveIsValid(): boolean {
 }
 
 function GameApp() {
-  const [save, setSave] = useState<GameSave>(loadSave);
+  const { isLoaded, userId, isSignedIn } = useAuth();
+  const profileQuery = useGetGameProfile({ query: { queryKey: getGetGameProfileQueryKey(), enabled: Boolean(isLoaded && isSignedIn) } });
+  const [save, setSave] = useState<GameSave>(() => loadSave(userId));
+  const [localOnly, setLocalOnly] = useState(() =>
+    Boolean(userId && localStorage.getItem(`drivex-local-only:${userId}`) === '1'));
   const [screen, setScreen] = useState<GameScreen>(() =>
     new URLSearchParams(window.location.search).get('screen') === 'drive'
       ? 'drive'
@@ -97,11 +112,12 @@ function GameApp() {
     }
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+      if (isLoaded) localStorage.setItem(cacheOwnerKey, userId ?? 'guest');
       setSaveWarning(false);
     } catch {
       setNotice('Kayıt yapılamadı. Cihazında yeterli depolama alanı olmayabilir.');
     }
-  }, [save]);
+  }, [save, isLoaded, userId]);
 
   // Every owned car that is not being driven gets a real bay: showroom first, then the car park.
   useEffect(() => {
@@ -651,10 +667,16 @@ function GameApp() {
     if (
       (hasExistingSave || saveWarning) &&
       !window.confirm(
-        'Mevcut yerel kayıt silinip yeni oyun başlatılsın mı? Bu işlem geri alınamaz.',
+        userId && readJournal(userId)
+          ? 'Yeni bir çevrimdışı oyun başlatılsın mı? Hesabındaki bulut kaydı silinmez; yeni yerel oyun otomatik olarak buluta gönderilmez.'
+          : 'Mevcut yerel kayıt silinip yeni oyun başlatılsın mı? Bu işlem geri alınamaz.',
       )
     ) {
       return;
+    }
+    if (userId && readJournal(userId)) {
+      localStorage.setItem(`drivex-local-only:${userId}`, '1');
+      setLocalOnly(true);
     }
     const freshSave = makeNewGame();
     setSave(freshSave);
@@ -664,7 +686,7 @@ function GameApp() {
     setPaused(false);
     setSpeed(0);
     setThrottle(false);
-    setNotice('Yeni oyun başladı. Başlangıç bakiyen 500.000 ₺.');
+    setNotice(`Yeni oyun başladı. Başlangıç bakiyen ${formatLira(freshSave.money)}.`);
   };
 
   const navigate = (target: GameScreen) => {
@@ -685,15 +707,21 @@ function GameApp() {
         accountControl={
           <CloudAccountControl
             save={save}
+            localOnly={localOnly}
+            onResumeCloud={() => {
+              if (userId) localStorage.removeItem(`drivex-local-only:${userId}`);
+              setLocalOnly(false);
+            }}
             onApplyCloudSave={(remoteSave) => {
               const validated = validateSave(remoteSave);
               if (!validated) {
                 setNotice('Bulut kaydı doğrulanamadı; bu cihazdaki ilerleme korunuyor.');
-                return;
+                return false;
               }
               setSave(validated);
               setHasExistingSave(true);
               setNotice('Bulut kaydı bu cihaza yüklendi.');
+              return true;
             }}
           />
         }
@@ -744,6 +772,7 @@ function GameApp() {
         onSave={saveNow}
       >
         <GameWorld
+          characterId={profileQuery.data?.profile?.characterId ?? 'm08'}
           vehicle={vehicle}
           marketCars={save.marketCars}
           ownedCars={save.ownedCars}
@@ -827,7 +856,6 @@ const clerkPubKey = publishableKeyFromHost(
   import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
 );
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
-const queryClient = new QueryClient();
 
 function stripBase(path: string) {
   return basePath && path.startsWith(basePath)
@@ -888,23 +916,25 @@ function SignUpPage() {
   );
 }
 
-function ClerkQueryClientCacheInvalidator() {
-  const { addListener } = useClerk();
-  const client = useQueryClient();
-  const previousUserId = useMemo(() => ({ value: undefined as string | null | undefined }), []);
+function PlayerQueries() {
+  const [client] = useState(() => new QueryClient());
+  useEffect(() => () => client.clear(), [client]);
+  return (
+    <QueryClientProvider client={client}>
+      <Switch>
+        <Route path="/" component={GameHome} />
+        <Route path="/sign-in/*?" component={SignInPage} />
+        <Route path="/sign-up/*?" component={SignUpPage} />
+      </Switch>
+    </QueryClientProvider>
+  );
+}
 
-  useEffect(() => {
-    const unsubscribe = addListener(({ user }) => {
-      const userId = user?.id ?? null;
-      if (previousUserId.value !== undefined && previousUserId.value !== userId) {
-        client.clear();
-      }
-      previousUserId.value = userId;
-    });
-    return unsubscribe;
-  }, [addListener, client, previousUserId]);
-
-  return null;
+function AccountQueryScope() {
+  const { userId } = useAuth();
+  // A fresh cache per identity avoids clearing queries while their new
+  // observers are mounting during Clerk's sign-in notification.
+  return <PlayerQueries key={userId ?? 'guest'} />;
 }
 
 function ClerkProviderWithRoutes() {
@@ -920,16 +950,15 @@ function ClerkProviderWithRoutes() {
       routerPush={(to) => setLocation(stripBase(to))}
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >
-      <QueryClientProvider client={queryClient}>
-        <ClerkQueryClientCacheInvalidator />
-        <Switch>
-          <Route path="/" component={GameApp} />
-          <Route path="/sign-in/*?" component={SignInPage} />
-          <Route path="/sign-up/*?" component={SignUpPage} />
-        </Switch>
-      </QueryClientProvider>
+      <AccountQueryScope />
     </ClerkProvider>
   );
+}
+
+function GameHome() {
+  const { userId, isLoaded } = useAuth();
+  if (!isLoaded) return <div className="auth-page" role="status">Oyun hesabı hazırlanıyor…</div>;
+  return <GameApp key={userId ?? 'guest'} />;
 }
 
 export default function App() {

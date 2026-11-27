@@ -11,11 +11,15 @@ import {
   useGetGameProfile,
   useGetGameSave,
   useImportGameSave,
-  useUpdateGameSave,
+  updateGameSave,
   type GameSaveData,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { GameSave } from '@/game/types';
+import { SAVE_KEY, type GameSave } from '@/game/types';
+import {
+  acknowledgeSnapshot, cacheOwnerKey, enqueueSnapshot, freezeHeadRequest, readJournal,
+  storeJournal, type CloudJournal,
+} from '@/game/cloudSaveJournal';
 import './cloud-account.css';
 
 const characters = [
@@ -33,7 +37,6 @@ const profileSchema = z.object({
   characterId: z.enum(['m08', 'm02', 'm05', 'm14', 'f04', 'f05', 'f14']),
 });
 type ProfileValues = z.infer<typeof profileSchema>;
-type PendingSave = { operationId: string; expectedRevision: number; save: GameSave };
 
 const newOperationId = () => globalThis.crypto?.randomUUID?.() ??
   `save-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
@@ -49,54 +52,16 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'İşlem tamamlanamadı.';
 }
 
-function readLinkState(userId: string) {
-  try {
-    const value = localStorage.getItem(`drivex-cloud-link:${userId}`);
-    if (!value) return null;
-    const parsed = JSON.parse(value) as { revision?: unknown; userId?: unknown };
-    return parsed.userId === userId && Number.isInteger(parsed.revision)
-      ? { userId, revision: parsed.revision as number }
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeLinkState(userId: string, revision: number) {
-  localStorage.setItem(`drivex-cloud-link:${userId}`, JSON.stringify({ userId, revision }));
-}
-
-function readPending(userId: string): PendingSave | null {
-  try {
-    const raw = localStorage.getItem(`drivex-cloud-pending:${userId}`);
-    if (!raw) return null;
-    const pending = JSON.parse(raw) as PendingSave;
-    if (
-      typeof pending.operationId === 'string' &&
-      Number.isInteger(pending.expectedRevision) &&
-      pending.save &&
-      typeof pending.save === 'object'
-    ) return pending;
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function persistPending(userId: string, pending: PendingSave) {
-  localStorage.setItem(`drivex-cloud-pending:${userId}`, JSON.stringify(pending));
-}
-
-function clearPending(userId: string) {
-  localStorage.removeItem(`drivex-cloud-pending:${userId}`);
-}
-
 export default function CloudAccountControl({
   save,
   onApplyCloudSave,
+  localOnly,
+  onResumeCloud,
 }: {
   save: GameSave;
-  onApplyCloudSave: (save: GameSave) => void;
+  onApplyCloudSave: (save: GameSave) => boolean;
+  localOnly: boolean;
+  onResumeCloud: () => void;
 }) {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const { signOut } = useClerk();
@@ -108,9 +73,10 @@ export default function CloudAccountControl({
   const [onlineRevision, setOnlineRevision] = useState(0);
   const [connectionTick, setConnectionTick] = useState(0);
   const [blocked, setBlocked] = useState(false);
-  const revisionRef = useRef(0);
-  const lastSyncedSaveRef = useRef('');
+  const journalRef = useRef<CloudJournal | null>(null);
   const inFlightRef = useRef(false);
+  const sendingIdRef = useRef<string | undefined>(undefined);
+  const [queueTick, setQueueTick] = useState(0);
 
   const profileQuery = useGetGameProfile({
     query: { enabled: Boolean(isLoaded && isSignedIn), queryKey: getGetGameProfileQueryKey() },
@@ -121,26 +87,49 @@ export default function CloudAccountControl({
   });
   const createProfile = useCreateGameProfile();
   const importSave = useImportGameSave();
-  const updateSave = useUpdateGameSave();
   const form = useForm<ProfileValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: { username: '', characterId: 'm08' },
   });
 
   useEffect(() => {
-    if (!userId || !profile || !cloudQuery.data) return;
-    const snapshot = cloudQuery.data.snapshot;
-    const localLink = readLinkState(userId);
-    if (!snapshot) {
+    if (localOnly) {
+      setSyncMode('unlinked');
+      setSyncStatus('Yeni oyun yalnızca bu cihazda');
+      return;
+    }
+    if (!userId) return;
+    if (journalRef.current) return;
+    let localJournal: CloudJournal | null;
+    try {
+      // The journal is already scoped to this authenticated identity. Restoring
+      // it must not wait for profile/save requests, which fail when offline.
+      localJournal = readJournal(userId);
+    } catch (error) {
+      setSyncError(errorMessage(error));
+      return;
+    }
+    if (!localJournal) {
       setSyncMode('unlinked');
       return;
     }
-    if (!localLink) {
-      setSyncMode('unlinked');
+    journalRef.current = localJournal;
+    setOnlineRevision(localJournal.revision);
+    setSyncMode('linked');
+    setSyncStatus(navigator.onLine ? 'Bulut kaydı eşitleniyor' : 'Çevrimdışı; değişiklikler sıraya alınıyor');
+  }, [userId, localOnly]);
+
+  useEffect(() => {
+    if (!userId || localOnly || !cloudQuery.data?.snapshot) return;
+    const snapshot = cloudQuery.data.snapshot;
+    const localJournal = journalRef.current;
+    if (!localJournal) {
       setSyncStatus('Bulut kaydı hazır; bu cihaza henüz bağlanmadı');
       return;
     }
-    if (localLink.revision !== snapshot.revision) {
+    // An earlier GET may complete after our own PUT; do not treat that stale
+    // response as another device's newer save.
+    if (localJournal.revision < snapshot.revision && !localJournal.entries.length) {
       setSyncMode('unlinked');
       setBlocked(true);
       setOnlineRevision(snapshot.revision);
@@ -148,89 +137,121 @@ export default function CloudAccountControl({
       setSyncError('Yerel ve bulut kayıtları farklı. Veri kaybını önlemek için bulut kaydını inceleyip bu cihaza yükle.');
       return;
     }
-    revisionRef.current = snapshot.revision;
-    lastSyncedSaveRef.current = JSON.stringify(snapshot.save);
-    setSyncMode('linked');
-    setSyncStatus(navigator.onLine ? 'Bulut kaydı eşitleniyor' : 'Çevrimdışı; değişiklikler sıraya alınıyor');
-  }, [userId, profile, cloudQuery.data, connectionTick]);
+  }, [userId, cloudQuery.data, localOnly]);
 
   useEffect(() => {
     const onOnline = () => setConnectionTick((tick) => tick + 1);
+    const retryTimer = window.setInterval(onOnline, 5000);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOnline);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOnline);
+      window.clearInterval(retryTimer);
     };
   }, []);
 
   useEffect(() => {
-    if (!userId || !profile || syncMode !== 'linked' || blocked) return;
-    const next = JSON.stringify(save);
-    if (next === lastSyncedSaveRef.current) return;
-    const previousPending = readPending(userId);
-    const pending: PendingSave = previousPending &&
-      previousPending.expectedRevision === revisionRef.current &&
-      JSON.stringify(previousPending.save) === next
-      ? previousPending
-      : {
-          operationId: newOperationId(),
-          expectedRevision: revisionRef.current,
-          save,
-        };
-    persistPending(userId, pending);
+    if (!userId || syncMode !== 'linked' || blocked || localOnly) return;
+    const journal = journalRef.current;
+    if (!journal) return;
+    try {
+      const updated = enqueueSnapshot(journal, save, sendingIdRef.current);
+      if (updated !== journal) {
+        storeJournal(userId, updated);
+        journalRef.current = updated;
+        setQueueTick((tick) => tick + 1);
+      }
+    } catch {
+      setBlocked(true);
+      setSyncError('Cihazda eşitleme kuyruğu saklanamadı. Bulut kaydı korunuyor; depolama alanını kontrol et.');
+    }
+  }, [save, syncMode, userId, blocked, localOnly]);
+
+  useEffect(() => {
+    if (!userId || syncMode !== 'linked' || blocked || localOnly || inFlightRef.current) return;
+    const pending = journalRef.current;
+    if (!pending?.entries.length) return;
     if (!navigator.onLine) {
       setSyncStatus('Çevrimdışı; kayıt bu cihazda tutuluyor');
       return;
     }
-    const timer = window.setTimeout(() => {
-      if (inFlightRef.current) return;
-      inFlightRef.current = true;
-      setSyncStatus('Bulut kaydı güncelleniyor');
+    const journal = freezeHeadRequest(pending);
+    try {
+      storeJournal(userId, journal);
+      journalRef.current = journal;
+    } catch {
+      setBlocked(true);
+      setSyncError('Gönderilecek işlem cihazda sabitlenemedi. Kayıt gönderilmedi; depolama alanını kontrol et.');
+      return;
+    }
+    const entry = journal.entries[0];
+    inFlightRef.current = true;
+    sendingIdRef.current = entry.id;
+    setSyncStatus('Bulut kaydı güncelleniyor');
+    void updateGameSave({
+      operationId: entry.id,
+      expectedRevision: entry.attemptedRevision!,
+      save: { ...journal.base, ...entry.patch } as unknown as GameSaveData,
+    }).then((result) => {
+      const current = journalRef.current!;
+      const updated = acknowledgeSnapshot(current, entry.id, result.revision);
+      storeJournal(userId, updated);
+      journalRef.current = updated;
+      setOnlineRevision(result.revision);
       setSyncError('');
-      void updateSave.mutateAsync({
-        data: {
-          operationId: pending.operationId,
-          expectedRevision: pending.expectedRevision,
-          save: pending.save as unknown as GameSaveData,
-        },
-      }).then((result) => {
-        revisionRef.current = result.revision;
-        lastSyncedSaveRef.current = next;
-        writeLinkState(userId, result.revision);
-        clearPending(userId);
-        setOnlineRevision(result.revision);
-        setSyncStatus('Bulut kaydı güncel');
-      }).catch((error: unknown) => {
-        const message = errorMessage(error);
-        setSyncError(message);
-        if (/başka bir cihaz|bulut kaydı|para veya araç/i.test(message)) {
-          setBlocked(true);
-          setSyncMode('unlinked');
-          setSyncStatus('Eşitleme durdu; kayıtlar korunuyor');
-        } else {
-          setSyncStatus(navigator.onLine ? 'Sunucuya ulaşılamadı; tekrar denenecek' : 'Çevrimdışı; değişiklikler sıraya alındı');
-        }
-      }).finally(() => {
-        inFlightRef.current = false;
-        queryClient.invalidateQueries({ queryKey: getGetGameSaveQueryKey() });
-      });
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [save, syncMode, profile, userId, blocked, connectionTick, updateSave, queryClient]);
+      setSyncStatus(updated.entries.length ? 'Bekleyen değişiklikler yükleniyor' : 'Bulut kaydı güncel');
+    }).catch((error: unknown) => {
+      const status = (error as { status?: number }).status;
+      setSyncError(errorMessage(error));
+      if (status === 400 || status === 409 || status === 413) {
+        setBlocked(true);
+        setSyncMode('unlinked');
+        setSyncStatus('Eşitleme durdu; kayıtlar korunuyor');
+        void queryClient.invalidateQueries({ queryKey: getGetGameSaveQueryKey() });
+      } else {
+        setSyncStatus('Bağlantı bekleniyor; yerel kayıt korunuyor');
+      }
+    }).finally(() => {
+      inFlightRef.current = false;
+      sendingIdRef.current = undefined;
+      // Only another successful acknowledgement or the retry clock starts the next send.
+    });
+  }, [syncMode, userId, blocked, localOnly, connectionTick, queueTick, onlineRevision, queryClient]);
 
   const beginImport = () => {
     if (!userId) return;
+    const pendingKey = `drivex-pending-import:${userId}`;
+    let intent: { operationId: string; save: GameSave };
+    try {
+      const stored = localStorage.getItem(pendingKey);
+      intent = stored ? JSON.parse(stored) : { operationId: newOperationId(), save };
+      if (!intent?.operationId || intent.save?.version !== 1) throw new Error('invalid pending import');
+      // Retain both payload and id if the server commits but its response is lost.
+      localStorage.setItem(pendingKey, JSON.stringify(intent));
+    } catch {
+      setSyncError('Aktarım hazırlığı cihazda saklanamadı. Yerel kayıt değiştirilmedi.');
+      return;
+    }
     setSyncError('');
     setSyncStatus('Mevcut kayıt buluta aktarılıyor');
     importSave.mutate({
-      data: { operationId: newOperationId(), save: save as unknown as GameSaveData },
+      data: { operationId: intent.operationId, save: intent.save as unknown as GameSaveData },
     }, {
       onSuccess: (result) => {
-        revisionRef.current = result.revision;
-        lastSyncedSaveRef.current = JSON.stringify(save);
-        writeLinkState(userId, result.revision);
-        clearPending(userId);
+        const journal = { revision: result.revision, base: intent.save, entries: [] };
+        try {
+          storeJournal(userId, journal);
+          localStorage.setItem(cacheOwnerKey, userId);
+          localStorage.removeItem(pendingKey);
+          journalRef.current = journal;
+          onResumeCloud();
+        } catch {
+          setSyncError('Bulut aktarımı tamamlandı fakat cihazdaki eşitleme kuyruğu saklanamadı. Depolama alanını kontrol et.');
+          setBlocked(true);
+          void queryClient.invalidateQueries({ queryKey: getGetGameSaveQueryKey() });
+          return;
+        }
         setSyncMode('linked');
         setBlocked(false);
         setSyncStatus('Bulut kaydı güncel');
@@ -247,28 +268,36 @@ export default function CloudAccountControl({
   const loadCloudSave = () => {
     if (!userId || !cloudQuery.data?.snapshot) return;
     const snapshot = cloudQuery.data.snapshot;
-    onApplyCloudSave(snapshot.save as unknown as GameSave);
-    revisionRef.current = snapshot.revision;
-    lastSyncedSaveRef.current = JSON.stringify(snapshot.save);
-    writeLinkState(userId, snapshot.revision);
-    clearPending(userId);
+    try {
+      // Keep a recoverable copy before the explicit replacement.
+      localStorage.setItem('drivex-before-cloud-load', localStorage.getItem(SAVE_KEY) ?? JSON.stringify(save));
+      if (!onApplyCloudSave(snapshot.save as unknown as GameSave)) return;
+      const journal = { revision: snapshot.revision, base: snapshot.save as unknown as GameSave, entries: [] };
+      storeJournal(userId, journal);
+      localStorage.setItem(cacheOwnerKey, userId);
+      journalRef.current = journal;
+    } catch {
+      setSyncError('Yerel yedek saklanamadı; bulut kaydı yüklenmedi.');
+      return;
+    }
     setOnlineRevision(snapshot.revision);
     setBlocked(false);
     setSyncMode('linked');
     setSyncStatus('Bulut kaydı yüklendi');
     setSyncError('');
+    onResumeCloud();
     setOpen(false);
   };
 
-  const submitProfile = form.handleSubmit((values) => {
+  const submitProfile = form.handleSubmit(async (values) => {
     setSyncError('');
-    createProfile.mutate({ data: values }, {
-      onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: getGetGameProfileQueryKey() });
-        setSyncStatus('Profil oluşturuldu');
-      },
-      onError: (error) => setSyncError(errorMessage(error)),
-    });
+    try {
+      const created = await createProfile.mutateAsync({ data: values });
+      queryClient.setQueryData(getGetGameProfileQueryKey(), { profile: created });
+      setSyncStatus('Profil oluşturuldu');
+    } catch (error) {
+      setSyncError(errorMessage(error));
+    }
   });
 
   const buttonLabel = !isLoaded
@@ -280,7 +309,8 @@ export default function CloudAccountControl({
   return (
     <div className="cloud-account">
       <button
-        className={`cloud-account-trigger ${isSignedIn ? 'cloud-account-trigger-signed' : ''}`}
+        className={`cloud-account-trigger ${isSignedIn ? 'cloud-account-trigger-signed' : ''} ${syncError ? 'cloud-account-trigger-warning' : ''}`}
+        title={syncError || syncStatus}
         type="button"
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -313,7 +343,8 @@ export default function CloudAccountControl({
           {isLoaded && isSignedIn && profileQuery.isLoading && (
             <p className="account-status" role="status">Profil kontrol ediliyor…</p>
           )}
-          {isLoaded && isSignedIn && !profileQuery.isLoading && !profile && (
+          {profileQuery.isError && <p className="account-error" role="alert">{errorMessage(profileQuery.error)}</p>}
+          {isLoaded && isSignedIn && !profileQuery.isLoading && !profileQuery.isError && !profile && (
             <form className="account-profile-form" onSubmit={submitProfile}>
               <p>Bir oyuncu adı seç ve karakterini belirle. Mevcut kayıt bundan sonra ayrıca buluta aktarılır.</p>
               <label htmlFor="account-username">Oyuncu adı</label>
@@ -330,6 +361,7 @@ export default function CloudAccountControl({
               </button>
             </form>
           )}
+          {syncError && !profile && <p className="account-error" role="alert">{syncError}</p>}
           {isLoaded && isSignedIn && profile && (
             <div className="account-cloud-content">
               <div className="account-character-card">

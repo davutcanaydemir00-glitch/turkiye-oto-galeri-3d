@@ -60,7 +60,9 @@ export const gameLedgerTable = pgTable(
     ownerUserId: text("owner_user_id")
       .notNull()
       .references(() => gameAccountsTable.userId, { onDelete: "cascade" }),
-    operationId: varchar("operation_id", { length: 80 }).notNull(),
+    operationId: varchar("operation_id", { length: 96 }).notNull(),
+    saveRevision: integer("save_revision").notNull().default(0),
+    payloadHash: varchar("payload_hash", { length: 64 }).notNull().default(""),
     kind: varchar("kind", { length: 32 }).notNull(),
     amount: integer("amount").notNull(),
     balanceAfter: integer("balance_after").notNull(),

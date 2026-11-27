@@ -66,6 +66,7 @@ import {
 } from './fleetAssets';
 
 type GameWorldProps = {
+  characterId?: string;
   vehicle: Vehicle;
   marketCars: Vehicle[];
   ownedCars: Vehicle[];
@@ -139,6 +140,7 @@ const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
 export default function GameWorld({
+  characterId = 'm08',
   vehicle,
   marketCars,
   ownedCars,
@@ -1458,7 +1460,9 @@ export default function GameWorld({
       if (walkerLoad) return walkerLoad;
       setCharacterStatus('loading');
       walkerLoad = (async () => {
-        const asset = await loadCachedAsset(getOwnedGameAssetUrl('person-rb-m08'), assetAbort.signal);
+        const identity = ['m08', 'm02', 'm05', 'm14', 'f04', 'f05', 'f14'].includes(characterId) ? characterId : 'm08';
+        const height = { m08: 1.78, m02: 1.79, m05: 1.76, m14: 1.81, f04: 1.68, f05: 1.65, f14: 1.70 }[identity] ?? 1.78;
+        const asset = await loadCachedAsset(getOwnedGameAssetUrl(`person-rb-${identity}`), assetAbort.signal);
         try {
           const gltf = await new GLTFLoader().loadAsync(asset.url);
           if (!active || contextLost) {
@@ -1475,12 +1479,12 @@ export default function GameWorld({
             });
             return;
           }
-          const visualRoot = normalizeHumanTemplate(gltf, 'rb-m08-skinned-visual', 1.78);
+          const visualRoot = normalizeHumanTemplate(gltf, `rb-${identity}-skinned-visual`, height);
           // Start the extra realistic people now; the crowd pool waits for them.
           const crowdTemplatesLoad = loadCrowdTemplates();
           const farTemplatesLoad = loadCrowdTemplates(FAR_CROWD_TEMPLATES);
           walker = new THREE.Group();
-          walker.name = 'rb-m08-walkable-driver';
+          walker.name = `rb-${identity}-walkable-driver`;
           walker.add(visualRoot);
           walker.visible = false;
           scene.add(walker);
@@ -2864,6 +2868,7 @@ export default function GameWorld({
       stopInputRef.current = () => {};
     };
   }, [
+    characterId,
     retryNonce,
     vehicle.color,
     vehicle.id,
