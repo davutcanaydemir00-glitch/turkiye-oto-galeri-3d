@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 56" role="img" aria-label="DriveX">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 56" role="img" aria-label="TURBORA">
   <rect width="56" height="56" rx="8" fill="#31544a"/>
   <path d="M11 34h34l-4-11a6 6 0 0 0-5.7-4H21a6 6 0 0 0-5.7 4L11 34Zm7-2 2.4-7.2a2 2 0 0 1 1.9-1.4h13.4a2 2 0 0 1 1.9 1.4L40 32H18Zm1 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm18 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" fill="#f2f2e7"/>
-  <text x="70" y="39" fill="#263c36" font-family="Arial,sans-serif" font-size="32" font-weight="700" letter-spacing="2">DRIVEX</text>
+  <text x="70" y="39" fill="#263c36" font-family="Arial,sans-serif" font-size="32" font-weight="700" letter-spacing="2">TURBORA</text>
 </svg>

@@ -421,7 +421,7 @@ const CloudAccountControl = forwardRef<CloudAccountControlHandle, Props>(functio
         <section className="cloud-account-panel" role="dialog" aria-label="Oyuncu hesabı" data-testid="panel-account">
           <header className="cloud-account-heading">
             <div>
-              <span className="account-kicker">DRIVEX HESABI</span>
+              <span className="account-kicker">TURBORA HESABI</span>
               <h2>{isSignedIn ? profile?.username ?? 'Oyuncu profilin' : 'İlerlemeni koru'}</h2>
             </div>
             <button type="button" className="account-close" aria-label="Hesap panelini kapat" onClick={() => setOpen(false)} data-testid="button-close-account">×</button>

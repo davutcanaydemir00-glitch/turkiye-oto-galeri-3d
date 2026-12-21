@@ -222,7 +222,7 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
     g.font = '800 132px "Barlow Condensed", "Arial Narrow", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('DRIVEX GALERİ', 512, 112);
+    g.fillText('TURBORA GALERİ', 512, 112);
   });
   const brand = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshStandardMaterial({ map: brandTexture, roughness: 0.5 }));
   brand.position.set(DEALER_COMPUTER.x, 3.3, minZ + 0.17);
@@ -264,7 +264,7 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
     g.font = '700 96px "Barlow Condensed", "Arial Narrow", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('TÜRKİYE OTO GALERİ', 512, 84);
+    g.fillText('TURBORA OTO GALERİ', 512, 84);
   });
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(12, 1.1),
@@ -286,7 +286,7 @@ export function createDealership(scene: THREE.Scene, obstacles: THREE.Box3[], ni
     g.fillRect(0, 0, 512, 54);
     g.fillStyle = '#ffffff';
     g.font = '700 34px Arial, sans-serif';
-    g.fillText('drivex ilan', 18, 38);
+    g.fillText('turbora ilan', 18, 38);
     for (let row = 0; row < 3; row++) {
       for (let column = 0; column < 3; column++) {
         g.fillStyle = ['#9fb3c8', '#c8b49f', '#a7c4a0'][(row + column) % 3];

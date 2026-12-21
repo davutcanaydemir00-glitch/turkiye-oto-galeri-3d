@@ -208,7 +208,7 @@ export function useMultiplayerControl(profile: { userId: string } | null, vehicl
           {room && <b>{room.players}/8</b>}
         </button>
         {open && <section className="multiplayer-panel" data-testid="panel-multiplayer" aria-label="Çok oyunculu odalar">
-          <header><div><span>DRIVEX ÇEVRİMİÇİ</span><strong>{room?.title ?? 'Odalar'}</strong></div>
+          <header><div><span>TURBORA ÇEVRİMİÇİ</span><strong>{room?.title ?? 'Odalar'}</strong></div>
             <button type="button" data-testid="button-multiplayer-close" aria-label="Paneli kapat" onClick={() => setOpen(false)}><X size={16} /></button></header>
           <div className="multiplayer-status" data-testid="status-multiplayer"><i className={bridge.connectedRef.current ? 'online' : ''} />{status}
             {room && <span data-testid="text-room-player-count"><Users size={13} />{room.players}/{room.capacity}</span>}

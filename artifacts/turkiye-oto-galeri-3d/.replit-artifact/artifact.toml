@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "Türkiye Oto Galeri 3D"
+title = "TURBORA"
 description = "Türkçe, mobil uyumlu bir 3D oto galeri ve araç alım-satım simülasyonu. Şehirde sürüş, araç pazarı, garaj, bakım ve yerel kayıt özelliklerini içerir."
 version = "1.0.0"
 id = "artifacts/turkiye-oto-galeri-3d"

@@ -2534,7 +2534,7 @@
   .drive-controls { display: none; }
 }
 
-/* ---------- Dealership computer (drivex ilan) ---------- */
+/* ---------- Dealership computer (turbora ilan) ---------- */
 .dealer-computer-prompt { position: absolute; z-index: 16; left: 50%; bottom: 120px; transform: translateX(-50%); padding: 12px 18px; border: 1px solid #d9bc78; border-radius: 6px; background: #172c28f2; color: #f6eed9; font-weight: 800; font-size: 12px; letter-spacing: .06em; pointer-events: auto; }
 .dealer-site-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #05090bb8; pointer-events: auto; padding: 10px; }
 .dealer-site { width: min(1040px, 100%); height: min(640px, 100%); display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: #f3f4f6; color: #1c2126; box-shadow: 0 30px 80px #0009; border: 10px solid #1b1f22; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }

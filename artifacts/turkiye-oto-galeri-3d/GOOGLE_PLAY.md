@@ -23,8 +23,8 @@ Replit'te **Publish** düğmesine bas. Yayın adresini not al
 1. https://www.pwabuilder.com adresine git ve yayın adresini yapıştır.
 2. **Package for stores → Android → Google Play** seç.
 3. Ayarlar:
-   - Package ID: örneğin `com.adınız.otogaleri3d` (sonradan değiştirilemez)
-   - App name: `Drivex`
+   - Package ID: örneğin `com.adınız.turbora` (sonradan değiştirilemez)
+   - App name: `TURBORA`
    - Display mode: `Fullscreen`, Orientation: `Landscape`
    - Signing key: **Create new** (ilk kez) — indirilen zip içindeki imza
      dosyasını (`.keystore`) ve şifreleri **güvenli bir yerde sakla**. Kaybedersen

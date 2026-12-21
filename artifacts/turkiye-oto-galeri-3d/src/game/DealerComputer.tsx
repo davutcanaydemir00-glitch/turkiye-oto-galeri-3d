@@ -422,12 +422,12 @@ export default function DealerComputer(props: Props) {
         className="dealer-site"
         role="dialog"
         aria-modal="true"
-        aria-label="drivex ilan sitesi"
+        aria-label="turbora ilan sitesi"
         data-testid="dealer-computer"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="dealer-site-header">
-          <div className="dealer-site-brand"><b>drivex</b><span>ilan</span></div>
+          <div className="dealer-site-brand"><b>turbora</b><span>ilan</span></div>
           <nav>
             <button type="button" className={tab === 'market' ? 'active' : ''} onClick={() => setTab('market')} data-testid="tab-site-market">
               Satılık araçlar <em>{marketCars.length}</em>

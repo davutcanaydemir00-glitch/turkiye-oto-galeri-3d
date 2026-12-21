@@ -17,7 +17,7 @@ export const CITY_MAP_PLACES: readonly CityMapPlace[] = [
   { id: 'market', label: 'Oto pazarı', kind: 'market', ...CITY_MARKET },
   { id: 'fuel', label: 'Akaryakıt', kind: 'fuel', x: -15, z: 15 },
   { id: 'wash', label: 'Oto yıkama', kind: 'wash', x: 45, z: 15 },
-  { id: 'dealer', label: 'Türkiye Oto Galeri', kind: 'dealer', x: -24, z: -26 },
+  { id: 'dealer', label: 'TURBORA Oto Galeri', kind: 'dealer', x: -24, z: -26 },
   { id: 'service', label: 'Oto servis', kind: 'service', x: 15, z: 20.5 },
   { id: 'galata', label: 'Galata Kulesi', kind: 'landmark', ...CITY_GALATA },
   { id: 'mosque', label: 'Cami', kind: 'landmark', ...CITY_MOSQUE },

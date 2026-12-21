@@ -158,7 +158,7 @@ const navigation: { id: Screen; label: string; icon: typeof CarFront }[] = [
 ];
 
 const screenTitles: Record<Screen, { eyebrow: string; title: string; detail: string }> = {
-  menu: { eyebrow: 'DRIVEX', title: 'Yolculuğa hazır.', detail: 'Bir şehir, bir garaj ve senin kuracağın bir hikâye.' },
+  menu: { eyebrow: 'TURBORA', title: 'Yolculuğa hazır.', detail: 'Bir şehir, bir garaj ve senin kuracağın bir hikâye.' },
   drive: { eyebrow: 'İSTANBUL · SERBEST SÜRÜŞ', title: 'Yola çık.', detail: 'Şehrin ritmi senin ellerinde.' },
   market: { eyebrow: 'ARAÇ PAZARI', title: 'Fırsatı yakala.', detail: 'Galerine değer katacak araçları keşfet.' },
   garage: { eyebrow: 'ARAÇ ENVANTERİ', title: 'Garajın.', detail: 'Araçlarını yönet, doğru fiyata ilana koy.' },
@@ -341,7 +341,7 @@ export default function GameHud({
       <aside className="hud-sidebar">
         <button className="brand-lockup" onClick={() => onNavigate('drive')} data-testid="button-navigate-drive" aria-label="Sürüş ekranına git">
           <span className="brand-mark"><CarFront size={23} /></span>
-          <span className="brand-copy"><strong>DRIVE<span>X</span></strong><small>OTO GALERİ · SİMÜLASYON</small></span>
+          <span className="brand-copy"><strong>TURB<span>ORA</span></strong><small>OTO GALERİ · SİMÜLASYON</small></span>
         </button>
         <div className="sidebar-caption">OYUN MENÜSÜ</div>
         <nav className="hud-nav" aria-label="Oyun menüsü">
@@ -367,7 +367,7 @@ export default function GameHud({
 
       <div className="hud-main">
         <header className="hud-topbar">
-          <div className="mobile-brand"><CarFront size={19} /><strong>DRIVEX</strong></div>
+          <div className="mobile-brand"><CarFront size={19} /><strong>TURBORA</strong></div>
           <div className="topbar-location"><MapPin size={15} /><span>{regionNames[worldPreferences.region]}, Türkiye</span><i /></div>
           <div className="topbar-meta">
             <div className="topbar-stat"><CalendarDays size={16} /><span>GÜN <strong>{day}</strong></span></div>
@@ -597,7 +597,7 @@ export default function GameHud({
                 </div>
                 <div className="service-condition"><div><CircleGauge size={17} /><strong>Genel araç kondisyonu</strong></div><ConditionMeter value={selectedCar?.condition ?? condition} /></div>
               </div>
-              <aside className="service-note"><span className="note-number">01</span><span className="section-kicker">USTANIN TAVSİYESİ</span><h3>Bakımı erteleme.</h3><p>İyi durumda bir araç, hem yolda hem de pazarlık masasında değerini korur.</p><div className="note-signature">OTO ROTA <span>· SERVİS</span></div></aside>
+              <aside className="service-note"><span className="note-number">01</span><span className="section-kicker">USTANIN TAVSİYESİ</span><h3>Bakımı erteleme.</h3><p>İyi durumda bir araç, hem yolda hem de pazarlık masasında değerini korur.</p><div className="note-signature">TURBORA <span>· SERVİS</span></div></aside>
             </section>
           )}
 
@@ -687,8 +687,8 @@ export default function GameHud({
           {screen === 'business' && (
             <section className="business-layout">
               <div className="business-hero">
-                <div className="business-copy"><span className="section-kicker">OTO ROTA GALERİSİ · İSTANBUL</span><h2>Her gün yeni bir<br /><em>fırsat.</em></h2><p>Şehrin pazarı durmaz. Yeni ilanlar ve müşteri hareketi için günü ilerlet.</p><button className="button button-primary" onClick={onNextDay} data-testid="button-next-day"><CalendarDays size={16} /> Sonraki güne geç <ArrowUpRight size={15} /></button></div>
-                <div className="business-illustration"><div className="sun-disc" /><div className="building building-back" /><div className="building building-front"><span>OTO ROTA</span><i /><i /><i /></div><div className="business-road"><CarFront size={36} /></div><span className="building-caption">GALERİN · İSTANBUL</span></div>
+                <div className="business-copy"><span className="section-kicker">TURBORA GALERİSİ · İSTANBUL</span><h2>Her gün yeni bir<br /><em>fırsat.</em></h2><p>Şehrin pazarı durmaz. Yeni ilanlar ve müşteri hareketi için günü ilerlet.</p><button className="button button-primary" onClick={onNextDay} data-testid="button-next-day"><CalendarDays size={16} /> Sonraki güne geç <ArrowUpRight size={15} /></button></div>
+                <div className="business-illustration"><div className="sun-disc" /><div className="building building-back" /><div className="building building-front"><span>TURBORA</span><i /><i /><i /></div><div className="business-road"><CarFront size={36} /></div><span className="building-caption">GALERİN · İSTANBUL</span></div>
                 <div className="business-day"><small>BUGÜN</small><strong>{String(day).padStart(2, '0')}</strong><span>GÜN</span></div>
               </div>
               <div className="business-metrics">
@@ -812,7 +812,7 @@ export default function GameHud({
                 <div className="setting-row setting-danger"><span className="setting-icon"><RotateCcw size={19} /></span><div><strong>Yeni oyun başlat</strong><small>Yeni bir galeri kurarak baştan başla.</small></div><button className="button button-outline button-small" onClick={onNewGame} data-testid="button-new-game"><RotateCcw size={15} /> Yeni oyun</button></div>
                 <div className="settings-footnote" role="note" data-testid="text-local-save-note"><Shield size={16} /><span>Kayıt bu cihazda tutulur ve başka cihazlarla otomatik eşitlenmez. Görsel ve ses tercihleri kayıt dosyasından ayrı saklanır.</span></div>
               </div>
-              <div className="settings-art"><div className="settings-art-orbit orbit-one" /><div className="settings-art-orbit orbit-two" /><div className="settings-art-core"><CarFront size={54} strokeWidth={1.2} /></div><span className="settings-art-label">İSTANBUL<br /><strong>34°</strong></span><div className="settings-art-caption"><span>OTO ROTA</span><span>HER YOL BİR HİKÂYE</span></div></div>
+              <div className="settings-art"><div className="settings-art-orbit orbit-one" /><div className="settings-art-orbit orbit-two" /><div className="settings-art-core"><CarFront size={54} strokeWidth={1.2} /></div><span className="settings-art-label">İSTANBUL<br /><strong>34°</strong></span><div className="settings-art-caption"><span>TURBORA</span><span>HER YOL BİR HİKÂYE</span></div></div>
             </section>
           )}
 

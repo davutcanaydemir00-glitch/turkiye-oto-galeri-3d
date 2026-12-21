@@ -203,7 +203,7 @@ export default function CityMap({ worldPosition, yaw, onFoot, onExpandedChange }
                   <li><i className="legend-symbol legend-market">M</i>Oto pazarı</li>
                   <li><i className="legend-symbol legend-fuel">F</i>Akaryakıt</li>
                   <li><i className="legend-symbol legend-wash">Y</i>Oto yıkama</li>
-                  <li><i className="legend-symbol legend-dealer">G</i>Türkiye Oto Galeri</li>
+                  <li><i className="legend-symbol legend-dealer">G</i>TURBORA Oto Galeri</li>
                   <li><i className="legend-symbol legend-service">S</i>Oto servis</li>
                   <li><i className="legend-symbol legend-landmark" />Galata Kulesi · cami · minare</li>
                   <li><i className="legend-symbol legend-water" />Boğaz kıyısı ve su</li>
